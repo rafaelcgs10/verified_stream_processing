@@ -337,16 +337,16 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
         and "ip_state' |\<in>| ooo_input_op_logic {|1|} os_input"
       for ip_state' :: "(1, 'd1 + 'd2, 'd1, 't) input_state"
       using that sorry
-    moreover have "\<exists>op2'. (step Tau)\<^sup>*\<^sup>* (mset_spec_op (S + SO + SP) D) op2' \<and> ((~) OO \<U> R OO (\<approx>)) (mset_op S D (dataflow_op sg (map_op (case_sum id id) (case_sum id id) (comp_op comp_wire (case_sum (\<lambda>_. []) (map Inr \<circ> cbufs)) (map_op (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (ooo_input_op {|1|} os_input)) (map_op (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (batch_op [1] f id (os_batch'\<lparr>front := front os_batch, initia := True\<rparr>))))))) op2'" (is \<open>\<exists>_. _ \<and> ((~) OO \<U> R OO (\<approx>)) ?op1' _\<close>)
+    moreover have "\<exists>op2'. (step Tau)\<^sup>*\<^sup>* (mset_spec_op (S + SO + SP) D) op2' \<and> ((~) OO \<U> R OO (\<approx>)) (mset_op S D (dataflow_op sg (map_op (case_sum id id) (case_sum id id) (comp_op comp_wire (case_sum (\<lambda>_. []) (map Inr \<circ> cbufs)) (map_op (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (ooo_input_op {|1|} os_input)) (map_op (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (batch_op [1] f id (os_batch'\<lparr>front := front os_batch, initia := True\<rparr>))))))) op2'"
+      (is \<open>\<exists>_. _ \<and> ((~) OO \<U> R OO (\<approx>)) ?op1' _\<close>)
       if "initia os_batch"
         and "os_batch' |\<in>| batch_op_logic [1] f id os_batch (\<lambda>_. filter (\<lambda>t. \<not>frontier_less_equal (front os_batch 1) t) (ocaps os_batch 1))"
     for os_batch' :: "(1, 'd1 + 'd2, 'd1, 'd2, 't) operator_state_ty2"
     proof -
-      have dataflow_topo_sg: \<open>dataflow_topology (summ sg) (-+-)\<close>
-        using dataflow_topology_raw_summary subgraph_inv(1) by simp
-      have graph_summar_sg: \<open>graph_summar_nt (summ sg) (nxt sg) os\<close>
-        using graph_summar_nt[OF _ _ _ subgraph_inv(2)] subgraph_inv(1) os_inv(5)
-          dataflow_tree_to_graph_to_raw_summary by metis
+      have dataflow_topo_sg: \<open>dataflow_topology (summ sg) (-+-)\<close> using dataflow_topology_raw_summary
+          subgraph_inv(1) by simp
+      have graph_summar_sg: \<open>graph_summar_nt (summ sg) (nxt sg) os\<close> using subgraph_inv(1) os_inv(5)
+          graph_summar_nt[OF _ _ _ subgraph_inv(2)] dataflow_tree_to_graph_to_raw_summary by metis
       define caps where \<open>caps = (\<lambda>_ :: 1. filter (\<lambda>t. \<not>frontier_less_equal (front os_batch 1) t) (ocaps os_batch 1))\<close>
       define os_batch'' where \<open>os_batch'' = os_batch\<lparr>input := (\<lambda>_. filter (\<lambda>(_, t). t \<notin> set (caps 1)) (input os_batch 1))\<rparr>\<close>
       define outs where \<open>outs = batch_op_outputs [1] (batch_op_batches f os_batch caps) (batch_op_ts os_batch caps)\<close>
@@ -390,7 +390,6 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
           show ?thesis
           proof (cases \<open>t |\<in>| cUn (ts lxs) (snd |`| cset_from_list (chns (1, 1)))\<close>)
             case t_cin: True
-            let ?ts = \<open>cUn (ts lxs) (snd |`| cset_from_list (chns (1, 1)))\<close>
             have Ball_P: \<open>\<forall>t \<in> rcset (ts lxs) \<union> snd ` set ((outputs_at_target (summ sg) os >> cbufs) (1, 1)). P t\<close> unfolding P_def
             proof (intro ballI disjI1, erule UnE)
               fix t'
@@ -432,92 +431,73 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
                   frontier_less_equal_le_trans unfolding dataplane_tracker_inv_def front_inv_def
                   imp_front_inv_def chnls_imp_front_inv_def by meson
             qed
-            then have cfilter_P: \<open>cfilter P ?ts = cUn (ts lxs) (snd |`| cset_from_list (chns' (1, 1)))\<close>
-              by (auto simp add: subgraph_inv(1,2) os_inv(2) bufs_inv(1) chns'_def os'_def os_batch'
-                  os_batch''_def operator_state.defs inputs_at_target_def BULK_BENQ_def caps_def P_def)
-            define ts_empty_batch where \<open>ts_empty_batch =
-  cset_from_list (filter (\<lambda>t. \<not>P t \<and> batch_op_batches f os_batch caps 1 t = []) (map snd (input (os 1) 1)))\<close>
-            have cfilter_not_P: \<open>cfilter (Not \<circ> P) ?ts = cUn ts_empty_batch (time \<circ> snd |`| cset_from_list outs)\<close>
-            proof -
-              have \<open>cfilter (Not \<circ> P) ?ts = cset_from_list (filter (Not \<circ> P) (map snd (input (os 1) 1)))\<close>
-                using Ball_P unfolding bufs_inv(1) BULK_BENQ_def inputs_at_target_def by auto
-              also have \<open>\<dots> = cUn (cfilter (\<lambda>t. \<not>P t \<and> batch_op_batches f os_batch caps 1 t = [])
-    (cset_from_list (filter (Not \<circ> P) (map snd (input (os 1) 1)))))
-  (cfilter (\<lambda>t. batch_op_batches f os_batch caps 1 t \<noteq> [])
-    (cset_from_list (filter (Not \<circ> P) (map snd (input (os 1) 1)))))\<close>
-                by (subst cset_cfilter_split) auto
-              also have \<open>\<dots> = cUn ts_empty_batch (time \<circ> snd |`| cset_from_list outs)\<close>
-                by (rule arg_cong2[where f=cUn]) (auto simp add: ts_empty_batch_def comp_def
-                    cfilter_cfilter' outs_def batch_op_outputs_def image_Union batch_op_ts_def
-                    caps_def batch_op_batches_def image_image os_inv(2) operator_state.defs
-                    image_constant_conv P_def)
-              finally show ?thesis .
-            qed
-            then have Ball_not_P: \<open>\<forall>t \<in> rcset ts_empty_batch \<union> time ` snd ` set outs. \<not>P t\<close>
-              by auto
-            have cmcount_SP: \<open>cmcount SP x = cmcount (g t) x\<close>
-              apply (simp add: sets_inv(1) flip: g_def)
-              apply (subst cmUnion_cmset_of_cset_single[of \<open>g t\<close>])
-              using t_cin apply blast
-              subgoal for M
-                apply (rule ccontr)
-                apply (subgoal_tac \<open>in_cmset x M \<and> (\<exists>t'. M = g t')\<close>)
-                 apply (elim conjE exE)
-                 apply (fastforce simp add: g_def x \<open>nid = 1\<close>)
-                using cmset_alt apply fast
-                done
-              apply (rule refl)
-              done
+            have Ball_not_P: \<open>\<forall>t \<in> time ` snd ` set outs. \<not>P t\<close>
+              by (fastforce simp add: outs_def batch_op_outputs_def batch_op_ts_def
+                  batch_op_batches_def os_inv(2) operator_state.defs caps_def P_def)
+            have cmcount_SP: \<open>cmcount SP x = cmcount (g t) x\<close> unfolding sets_inv(1) g_def[symmetric]
+            proof (rule cmUnion_cmset_of_cset_single[OF _ ccontr])
+              fix M
+              assume \<open>M |\<in>| (g |`| cUn (ts lxs) (snd |`| cset_from_list (chns (1, 1))))\<close> \<open>M \<noteq> g t\<close>
+                \<open>cmcount M x \<noteq> 0\<close>
+              then have \<open>x \<in> cmset M\<close> \<open>\<exists>t'. M = g t' \<close>unfolding cmset_alt by blast+
+              then show False using \<open>M \<noteq> g t\<close> by (fastforce simp add: g_def x \<open>nid = 1\<close>)
+            qed (use t_cin in fast)
             show ?thesis
             proof (cases \<open>P t\<close>)
               case True
-              have \<open>cmcount SP' x = cmcount (h t) x\<close>
-                apply (simp add: SP'_def)
-                apply (subst cmUnion_cmset_of_cset_single[of \<open>h t\<close>])
-                using t_cin \<open>P t\<close> apply (fastforce simp add: bufs_inv(1) chns'_def BULK_BENQ_def subgraph_inv(1,2) os'_def inputs_at_target_def os_batch' os_batch''_def operator_state.defs os_inv(2) caps_def P_def)
-                subgoal for M
-                  apply (rule ccontr)
-                  apply (subgoal_tac \<open>in_cmset x M \<and> (\<exists>t'. M = h t')\<close>)
-                   apply (elim conjE exE)
-                   apply (fastforce simp add: h_def x \<open>nid = 1\<close>)
-                  using cmset_alt apply fast
-                  done
-                 apply (rule refl)
-                done
+              have \<open>cmcount SP' x = cmcount (h t) x\<close> unfolding SP'_def
+              proof (rule cmUnion_cmset_of_cset_single[OF _ ccontr])
+                show \<open>h t |\<in>| (h |`| cUn (ts lxs) (snd |`| cset_from_list (chns' (1, 1))))\<close>
+                  using t_cin \<open>P t\<close> by (fastforce simp add: bufs_inv(1) chns'_def BULK_BENQ_def
+                      subgraph_inv(1,2) os'_def inputs_at_target_def os_batch' os_batch''_def
+                      operator_state.defs os_inv(2) caps_def P_def)
+              next
+                fix M
+                assume \<open>M |\<in>| (h |`| cUn (ts lxs) (snd |`| cset_from_list (chns' (1, 1))))\<close>
+                  \<open>M \<noteq> h t\<close> \<open>cmcount M x \<noteq> 0\<close>
+                then have \<open>x \<in> cmset M\<close> \<open>\<exists>t'. M = h t' \<close>unfolding cmset_alt by blast+
+                then show False using \<open>M \<noteq> h t\<close> by (fastforce simp add: h_def x \<open>nid = 1\<close>)
+              qed
               moreover have \<open>cmcount (cmset_of_list (map (\<lambda>(d, cap). ((1, 1), (Inr d, time cap))) outs)) x = 0\<close>
                 using \<open>P t\<close> Ball_not_P by (auto simp add: zero_enat_def count_list_0_iff x \<open>nid = 1\<close>)
               ultimately show ?thesis unfolding cmcount_plus cmcount_SP g_h_cong[OF \<open>P t\<close>] by fastforce
             next
               case False
-              then have coll_t: \<open>coll (map (\<lambda>(d, t'). Data t' (projl d)) (chns (1, 1)) @@- lxs) t
+              have coll_t: \<open>coll (map (\<lambda>(d, t'). Data t' (projl d)) (chns (1, 1)) @@- lxs) t
   = map (projl \<circ> fst) (filter (\<lambda>(_, t'). t' = t) (input (os 1) 1))\<close>
-                using Ball_P
-                apply (simp add: bufs_inv(1) BULK_BENQ_def inputs_at_target_def)
-                apply (subst coll_lshift[OF timely_input_stream_expires[OF input_stream_inv]])
-                apply simp
-                apply (intro conjI)
-                  apply (smt (verit, ccfv_threshold) List.empty_filter_conv UnCI case_prodE rev_image_eqI snd_eqD)
-                  apply (smt (verit, ccfv_threshold) List.empty_filter_conv UnCI case_prodE rev_image_eqI snd_eqD)
-                apply (simp add: coll_def)
-                apply (subgoal_tac \<open>lfilter (\<lambda>e. case e of Data t' d \<Rightarrow> t = t' | _ \<Rightarrow> False) lxs = LNil\<close>)
-                 apply simp
-                apply (rule lfilter_False)
-                apply (force split: event.splits)
-                done
-              have \<open>cmcount SP' x = 0\<close> using \<open>\<not>P t\<close> Ball_P
-                apply (simp add: SP'_def chns'_def BULK_BENQ_def subgraph_inv(1,2) os'_def inputs_at_target_def os_batch' os_batch''_def operator_state.defs caps_def os_inv(2) x \<open>nid = 1\<close> cmcount_cmUnion isum_eq_0_iff)
-                apply (auto simp add: h_def zero_enat_def count_list_0_iff P_def)
-                done
+              proof -
+                have \<open>filter (\<lambda>(_, t'). t' = t) (cbufs (1, 1)) = []\<close>
+                  \<open>filter (\<lambda>(_, t'). t' = t) (outputs_at_target (summ sg) os (1, 1)) = []\<close>
+                  using Ball_P \<open>\<not>P t\<close>  UnCI case_prodE filter_empty_conv img_snd
+                  unfolding BULK_BENQ_def set_append by (smt (verit, best))+
+                moreover have \<open>coll lxs t = []\<close> unfolding coll_def using Ball_P \<open>\<not>P t\<close>
+                  by (subst lfilter_False) (force split: event.splits)+
+                ultimately show ?thesis
+                  by (simp add: coll_lshift[OF timely_input_stream_expires[OF input_stream_inv]]
+                      bufs_inv(1) BULK_BENQ_def inputs_at_target_def)
+              qed
+              have \<open>cmcount SP' x = 0\<close> using \<open>\<not>P t\<close> Ball_P by (simp add: SP'_def chns'_def
+                    BULK_BENQ_def subgraph_inv(1,2) os'_def inputs_at_target_def os_batch'
+                    os_batch''_def operator_state.defs caps_def os_inv(2) x \<open>nid = 1\<close>
+                    cmcount_cmUnion isum_eq_0_iff) (auto simp add: h_def zero_enat_def
+                    count_list_0_iff P_def)
               moreover have \<open>cmcount (cmset_of_list (map (\<lambda>(d, cap). ((1, 1), (Inr d, time cap))) outs)) x = cmcount (g t) x\<close>
-                apply (simp add: outs_def batch_op_outputs_def batch_op_ts_def batch_op_batches_def os_inv(2) operator_state.defs x \<open>nid = 1\<close> g_def coll_t map_concat comp_def count_list_concat split_beta flip: sum_code)
-                apply (subst sum_eq_single[OF _ _ refl, where a=t])
-                   apply simp
-                using t_cin Ball_P \<open>\<not>P t\<close> apply (simp add: caps_def os_inv(2) operator_state.defs bufs_inv(1) BULK_BENQ_def inputs_at_target_def P_def)
-                apply blast
-                 apply (force simp add: count_list_0_iff)
-                using False
-                 apply (simp add: caps_def os_inv(2) operator_state.defs P_def)
-                done
+              proof -
+                have \<open>cmcount (cmset_of_list (map (\<lambda>(d, cap). ((1, 1), (Inr d, time cap))) outs)) x
+  = enat (\<Sum>t' \<in> snd ` {(d, t') \<in> set (input (os 1) 1). t' \<in> set (caps 1)}. count_list
+  (map (\<lambda>d. ((1, 1), (Inr d, t'))) (f (map (\<lambda>(d, _). projl d) (filter (\<lambda>(d, t''). t'' = t' \<and> t' \<in> set (caps 1)) (input (os 1) 1))))) x)\<close>
+                  by (simp add: outs_def batch_op_outputs_def batch_op_batches_def batch_op_ts_def
+                      os_inv(2) operator_state.defs map_concat comp_def count_list_concat split_def
+                      flip: sum_code)
+                also have \<open>\<dots> = enat (count_list (map (\<lambda>d. ((1, 1), (Inr d, t)))
+  (f (map (\<lambda>(d, _). projl d)  (filter (\<lambda>(d, t''). t'' = t \<and> t \<in> set (caps 1)) (input (os 1) 1))))) x)\<close>
+                  using t_cin Ball_P \<open>\<not>P t\<close> by (subst sum_eq_single[where a=t])
+                    (auto simp add: caps_def os_inv(2) operator_state.defs bufs_inv(1) BULK_BENQ_def
+                      inputs_at_target_def P_def image_def count_list_0_iff x)
+                also have \<open>\<dots> = cmcount (g t) x\<close> using \<open>\<not>P t\<close> by (simp add: g_def coll_t comp_def
+                      caps_def os_inv(2) operator_state.defs P_def fn_fst_conv)
+                finally show ?thesis .
+              qed
               ultimately show ?thesis unfolding cmcount_plus cmcount_SP by simp
             qed
           next
@@ -656,7 +636,6 @@ lemma correctness_aux:
   \<approx> mset_spec_op (cmempty + cmempty + cmUnion (cmset_of_cset ((\<lambda>t. cmset_of_list (map (\<lambda>d :: 'd2. ((1, 1), (Inr d, t)))
     (f (coll ((map (\<lambda>(d :: 'd1 + 'd2, t). Data t (projl d)) (inputs_at_target init_op_states (1, 1))) @@- lxs) t))))
   |`| (cUn (ts lxs) (cset_from_list (map snd (inputs_at_target init_op_states (1, 1)))))))) cmempty\<close>
-  using [[goals_limit=17]]
 proof (rule correctness_gen)
   show \<open>\<forall>n. intsum (init_op_states n) = (\<lambda>p1 p2. raw_summary (Loc n (Trg p1)) (Loc n (Src p2)))\<close>
     using loc_2_1_cases by (auto simp add: default_internal_summary_def raw_summary_def)
