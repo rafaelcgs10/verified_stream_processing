@@ -635,8 +635,9 @@ lemma correctness_aux:
   (init_input_state default_internal_summary (\<lambda>_. lxs))
   (init_operator_state_ty2 default_internal_summary) (\<lambda>_. [])))
   \<approx> mset_spec_op (cmempty + cmempty + cmUnion (cmset_of_cset ((\<lambda>t. cmset_of_list (map (\<lambda>d :: 'd2. ((1, 1), (Inr d, t)))
-    (f (coll ((map (\<lambda>(d :: 'd1 + 'd2, t). Data t (projl d)) (inputs_at_target init_op_states (1, 1))) @@- lxs) t))))
-  |`| (cUn (ts lxs) (cset_from_list (map snd (inputs_at_target init_op_states (1, 1)))))))) cmempty\<close>
+    (f (coll ((map (\<lambda>(d :: 'd1 + 'd2, t). Data t (projl d)) (inputs_at_target init_op_states (1 :: 2, 1 :: 1))) @@- lxs) t))))
+  |`| (cUn (ts lxs) (cset_from_list (map (snd :: ('d1 + 'd2) \<times> 't \<Rightarrow> 't) (inputs_at_target init_op_states (1 :: 2, 1 :: 1)))))))) cmempty\<close>
+  (is \<open>_ \<approx> mset_spec_op ?M _\<close>)
 proof (rule correctness_gen)
   show \<open>\<forall>n. intsum (init_op_states n) = (\<lambda>p1 p2. raw_summary (Loc n (Trg p1)) (Loc n (Src p2)))\<close>
     using loc_2_1_cases by (auto simp add: default_internal_summary_def raw_summary_def)
@@ -649,40 +650,28 @@ next
     unfolding init_subgraph_def using dataplane_tracker_inv_init_op_state[OF dataflow_topology_raw_summary]
     by fast
 next
-  define M :: \<open>((2 \<times> 1) \<times> ('d1 + 'd2) \<times> 't) cmset\<close> where \<open>M = cmempty + cmempty
-  + cmUnion (cmset_of_cset ((\<lambda>t. cmset_of_list (map (\<lambda>d. ((1, 1), (Inr d, t)))
-    (f (coll ((map (\<lambda>(d :: 'd1 + 'd2, t). Data t (projl d)) (inputs_at_target init_op_states (1, 1))) @@- lxs) t))))
-  |`| (cUn (ts lxs) (cset_from_list (map snd (inputs_at_target init_op_states (1, 1)))))))\<close>
-  show \<open>\<forall>t. t \<in> snd ` snd ` cmset M \<longrightarrow>
-  (\<exists>xs. cmimage (projr \<circ> fst \<circ> snd) (cmfilter (\<lambda>(_, (_, t')). t' = t) M) = cmset_of_list (f xs))\<close>
-    apply (simp add: inputs_at_target_def M_def)
-    apply (intro allI impI)
-    subgoal for t
-      apply (rule exI[of _ \<open>coll lxs t\<close>])
-      apply (subgoal_tac \<open>t |\<in>| ts lxs\<close>)
-       apply (simp add: cmset_cmUnion cmfilter_cmUnion cmimage_cmUnion cmset.map_comp)
-       apply (unfold cmset_eq_iff)
-       apply (rule allI)
-      subgoal for d
-        apply (subst cmUnion_cmimage_cmset_of_cset_single[where x=\<open>cmset_of_list (map (\<lambda>d. ((1, 1), (Inr d, t))) (f (coll lxs t)))\<close>])
-          apply simp
-        subgoal for M
-          apply (subgoal_tac \<open>\<exists>t'. M = cmset_of_list (map (\<lambda>d. ((1, 1), (Inr d, t'))) (f (coll lxs t')))\<close>)
-           apply (erule exE)
-          subgoal for t'
-            apply (rule ccontr)
-            apply (subgoal_tac \<open>t' = t\<close>)
-             apply fast
-            apply (simp add: cmfilter_cmset_of_list filter_map comp_def filter_const isum_eq_0_iff split: if_splits)
-            apply (simp add: zero_enat_def)
-            done
-          apply blast
-          done
-        apply (simp add: cmfilter_cmset_of_list filter_map comp_def filter_True cmimage_cmset_of_list)
-        done
-      apply (force simp add: cmset_cmUnion)
-      done
-    done
+  show \<open>\<forall>t. t \<in> snd ` snd ` cmset ?M \<longrightarrow>
+  (\<exists>xs. cmimage (projr \<circ> fst \<circ> snd) (cmfilter (\<lambda>(_, (_, t')). t' = t) ?M) = cmset_of_list (f xs))\<close>
+  proof (intro allI impI)
+    fix t
+    assume \<open>t \<in> snd ` snd ` cmset ?M\<close>
+    then have \<open>t |\<in>| ts lxs\<close> by (fastforce simp add: cmset_cmUnion inputs_at_target_def)
+    have \<open>cmimage (projr \<circ> fst \<circ> snd) (cmfilter (\<lambda>(_, (_, t')). t' = t) ?M)
+  = cmUnion (cmimage (\<lambda>N. cmimage (\<lambda>(_, (d, _)). projr d) (cmfilter (\<lambda>(_, (_, t')). t' = t) N))
+  (cmset_of_cset ((\<lambda>t. cmset_of_list (map (\<lambda>d. ((1 :: 2, 1 :: 1), Inr d :: 'd1 + 'd2, t)) (f (coll lxs t)))) |`| ts lxs)))\<close>
+      (is \<open>_ = cmUnion (cmimage ?g (cmset_of_cset (?h |`| _)))\<close>) by (simp add: cmfilter_cmUnion
+          cmimage_cmUnion cmset.map_comp comp_def inputs_at_target_def split_def)
+    moreover have \<open>\<dots> = cmset_of_list (f (coll lxs t))\<close>
+    proof (rule cmset_eqI, subst cmUnion_cmimage_cmset_of_cset_single[OF _ ccontr])
+      fix d N
+      assume \<open>N |\<in>| (?h |`| ts lxs)\<close> \<open>N \<noteq> ?h t\<close> \<open>cmcount (?g N) d \<noteq> 0\<close>
+      moreover from this obtain t' where \<open>N = ?h t'\<close> by blast
+      ultimately show False using zero_enat_def by (simp add: cmfilter_cmset_of_list filter_map
+            comp_def filter_const isum_eq_0_iff split: if_splits)
+    qed (use \<open>t |\<in>| ts lxs\<close> in \<open>simp_all add: cmfilter_cmset_of_list comp_def filter_True cmimage_cmset_of_list\<close>)
+    ultimately show \<open>\<exists>xs. cmimage (projr \<circ> fst \<circ> snd) (cmfilter (\<lambda>(_, (_, t')). t' = t) ?M)
+  = cmset_of_list (f xs)\<close> by auto
+  qed
 qed (auto simp add: init_subgraph_def ty1_check_def ty2_check_def input_ocaps_inv_def inputs_at_target_def operator_state.defs assms)
 
 lemma tscomp_op_wire_eq_num1:
