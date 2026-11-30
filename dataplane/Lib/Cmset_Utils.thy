@@ -69,8 +69,6 @@ lemma cmset_eqE:
   obtains \<open>cmcount M x = cmcount N x\<close>
   using assms cmset_eq_iff by fast
 
-abbreviation \<open>in_cmset x M \<equiv> x \<in> cmset M\<close>
-
 section \<open>Lifted definitions\<close>
 
 context begin
@@ -467,16 +465,16 @@ lemma cmcount_minus:
 end
 
 lemma cmcount_infinity_in_cmset_minus:
-  \<open>cmcount M x = \<infinity> \<Longrightarrow> in_cmset x (M - N)\<close>
+  \<open>cmcount M x = \<infinity> \<Longrightarrow> x \<in> cmset (M - N)\<close>
   unfolding cmset_alt cmcount_minus by simp
 
 lemma cmcount_less_in_cmset_minus:
-  \<open>cmcount N x < cmcount M x \<Longrightarrow> in_cmset x (M - N)\<close>
+  \<open>cmcount N x < cmcount M x \<Longrightarrow> x \<in> cmset (M - N)\<close>
   unfolding cmset_alt cmcount_minus using add.right_neutral add_diff_assoc_enat enat_add_sub_same
     enat_ord_simps(4) less_le_not_le mem_Collect_eq by (smt (verit))
 
 lemma in_cmset_minus_elim:
-  assumes \<open>in_cmset x (M - N)\<close>
+  assumes \<open>x \<in> cmset (M - N)\<close>
   obtains (less) n m where \<open>cmcount N x = enat n\<close> \<open>cmcount M x = enat m\<close> \<open>n < m\<close>
   | (infinity) \<open>cmcount M x = \<infinity>\<close>
 proof (cases \<open>cmcount M x\<close>)
@@ -486,13 +484,13 @@ proof (cases \<open>cmcount M x\<close>)
 qed simp
 
 lemma in_cmset_minus_left:
-  \<open>in_cmset x (M - N) \<Longrightarrow> in_cmset x M\<close>
+  \<open>x \<in> cmset (M - N) \<Longrightarrow> x \<in> cmset M\<close>
   using cmset_alt enat_0_iff(1) i0_ne_infinity in_cmset_minus_elim mem_Collect_eq not_less_zero
   by (metis (full_types))
 
 lemma in_cmset_plus_minus:
-  assumes \<open>in_cmset x (M + M' - N)\<close> \<open>\<not>in_cmset x (M' - N)\<close>
-  shows \<open>in_cmset x M\<close> using assms(1)
+  assumes \<open>x \<in> cmset (M + M' - N)\<close> \<open>x \<notin> cmset (M' - N)\<close>
+  shows \<open>x \<in> cmset M\<close> using assms(1)
 proof (cases rule: in_cmset_minus_elim)
   case (less n m)
   then show ?thesis
@@ -513,7 +511,7 @@ lemma cmempty_minus[simp]:
   using cmset_eq_iff cmcount_cmempty cmcount_minus idiff_0 idiff_0_right by metis+
 
 lemma cminsert_minus:
-  \<open>in_cmset x M \<Longrightarrow> cminsert x (M - cmsingle x) = M\<close>
+  \<open>x \<in> cmset M \<Longrightarrow> cminsert x (M - cmsingle x) = M\<close>
   unfolding cmset_eq_iff cmset_alt cmcount_cminsert cmcount_minus using neq_zero_conv_eSuc by force
 
 context begin
@@ -540,7 +538,7 @@ lemma cmset_less:
   by (metis (mono_tags, lifting))
 
 lemma cmUnion_all_cmempty:
-  \<open>(\<And>N. in_cmset N M \<Longrightarrow> N = cmempty) \<Longrightarrow> cmUnion M = cmempty\<close>
+  \<open>(\<And>N. N \<in> cmset M \<Longrightarrow> N = cmempty) \<Longrightarrow> cmUnion M = cmempty\<close>
   by (simp add: cmset_eq_iff cmcount_cmUnion isum_eq_0_iff)
 
 (* TODO: Move. *)
@@ -553,24 +551,24 @@ proof -
 qed
 
 lemma cmUnion_eq_single:
-  \<open>in_cmset N M \<Longrightarrow> (\<And>N'. in_cmset N' M \<Longrightarrow> N' \<noteq> N \<Longrightarrow> cmcount N' x = 0) \<Longrightarrow>
+  \<open>N \<in> cmset M \<Longrightarrow> (\<And>N'. N' \<in> cmset M \<Longrightarrow> N' \<noteq> N \<Longrightarrow> cmcount N' x = 0) \<Longrightarrow>
   cmcount (cmUnion M) x = cmcount N x * cmcount M N\<close>
   unfolding cmcount_cmUnion using isum_eq_single[where a=N] by force
 
 lemma cmUnion_disjoint_in_cmset:
-  assumes \<open>\<And>N N'. in_cmset N M \<Longrightarrow> in_cmset N' M \<Longrightarrow> N \<noteq> N' \<Longrightarrow> N \<sqinter> N' = cmempty\<close>
-    \<open>in_cmset x (cmUnion M)\<close>
-  shows \<open>\<exists>!N. in_cmset N M \<and> cmcount (cmUnion M) x = cmcount N x * cmcount M N\<close>
+  assumes \<open>\<And>N N'. N \<in> cmset M \<Longrightarrow> N' \<in> cmset M \<Longrightarrow> N \<noteq> N' \<Longrightarrow> N \<sqinter> N' = cmempty\<close>
+    \<open>x \<in> cmset (cmUnion M)\<close>
+  shows \<open>\<exists>!N. N \<in> cmset M \<and> cmcount (cmUnion M) x = cmcount N x * cmcount M N\<close>
 proof -
-  let ?P = \<open>\<lambda>N. in_cmset N M \<and> in_cmset x N\<close>
+  let ?P = \<open>\<lambda>N. N \<in> cmset M \<and> x \<in> cmset N\<close>
   define N where \<open>N = (SOME N. ?P N)\<close>
   have \<open>\<exists>N. ?P N\<close> using assms(2) isum_eq_0_iff unfolding cmset_alt cmcount_cmUnion by force
-  then have N: \<open>in_cmset N M\<close> \<open>in_cmset x N\<close> unfolding N_def using someI_ex[where P=\<open>?P\<close>] by auto
-  then have neq_N_0: \<open>\<forall>N'. in_cmset N' M \<and> N' \<noteq> N \<longrightarrow> cmcount N' x = 0\<close> using assms(1)
+  then have N: \<open>N \<in> cmset M\<close> \<open>x \<in> cmset N\<close> unfolding N_def using someI_ex[where P=\<open>?P\<close>] by auto
+  then have neq_N_0: \<open>\<forall>N'. N' \<in> cmset M \<and> N' \<noteq> N \<longrightarrow> cmcount N' x = 0\<close> using assms(1)
       IntI cmset_alt cmset_cmempty cmset_inf emptyE mem_Collect_eq by (metis (mono_tags, lifting))
   have cmcount_M_N: \<open>cmcount (cmUnion M) x = cmcount N x * cmcount M N\<close> unfolding cmcount_cmUnion
     using isum_eq_single[OF N(1)] neq_N_0 by force
-  moreover have \<open>\<forall>N'. in_cmset N' M \<and> cmcount (cmUnion M) x = cmcount N' x * cmcount M N' \<longrightarrow> N' = N\<close>
+  moreover have \<open>\<forall>N'. N' \<in> cmset M \<and> cmcount (cmUnion M) x = cmcount N' x * cmcount M N' \<longrightarrow> N' = N\<close>
     using assms(2) neq_N_0 cmset_alt by fastforce
   ultimately show ?thesis using N(1) by blast
 qed
@@ -613,7 +611,7 @@ proof
   let ?f = \<open>\<lambda>N'. cmcount N' x * cmcount (M + N) N'\<close>
   let ?g = \<open>\<lambda>N'. cmcount N' x * cmcount M N'\<close>
   let ?h = \<open>\<lambda>N'. cmcount N' x * cmcount N N'\<close>
-  have f_g: \<open>\<And>N'. in_cmset N' M \<Longrightarrow> ?f N' = ?g N'\<close> and f_h: \<open>\<And>N'. in_cmset N' N \<Longrightarrow> ?f N' = ?h N'\<close>
+  have f_g: \<open>\<And>N'. N' \<in> cmset M \<Longrightarrow> ?f N' = ?g N'\<close> and f_h: \<open>\<And>N'. N' \<in> cmset N \<Longrightarrow> ?f N' = ?h N'\<close>
     using assms unfolding cmset_disjoint_iff cmcount_plus cmset_alt by force+
   have \<open>cmcount (cmUnion (M + N)) x = isum ?f (cmset M \<union> cmset N)\<close> unfolding cmcount_cmUnion
       cmset_plus ..
@@ -719,7 +717,7 @@ lemma cmimage_cmset_of_cset:
 proof
   fix b
   show \<open>cmcount (cmimage f (cmset_of_cset X)) b = cmcount (cmset_of_cset (cimage f X)) b\<close>
-  proof (cases \<open>in_cmset b (cmimage f (cmset_of_cset X))\<close>)
+  proof (cases \<open>b \<in> cmset (cmimage f (cmset_of_cset X))\<close>)
     case True
     then obtain a where a: \<open>{a. a |\<in>| X \<and> f a = b} = {a}\<close> by (auto simp add: cmset_alt
           cmcount_cmset_of_cset isum_eq_0_iff cin.rep_eq dest: inj_onD[OF f] split: if_splits)
@@ -769,7 +767,7 @@ proof -
     then have \<open>{y. y |\<in>| X \<and> f y = f x} = {x}\<close> using assms by fastforce
     then have \<open>cmcount ?M (f x) = 1\<close> unfolding cmcount_M using \<open>x |\<in>| X\<close>
       by (simp add: cmcount_cmset_of_cset)
-    moreover have \<open>in_cmset (f x) ?M\<close> using \<open>x |\<in>| X\<close> unfolding cmset.set_map cin.rep_eq by simp
+    moreover have \<open>f x \<in> cmset ?M\<close> using \<open>x |\<in>| X\<close> unfolding cmset.set_map cin.rep_eq by simp
     ultimately show ?thesis unfolding cmcount_cmUnion using f
       by (fastforce simp add: cmset.set_map cin.rep_eq intro: isum_eq_single[where a=\<open>f x\<close>])
   qed

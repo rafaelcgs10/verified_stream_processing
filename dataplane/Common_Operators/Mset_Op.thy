@@ -36,7 +36,7 @@ lemma mset_op_code:
 
 lemma step_mset_op_elim:
   assumes \<open>step io (mset_op S S' op) op'\<close>
-  obtains p x where \<open>io = Out p x\<close> \<open>in_cmset (p, x) (S - S')\<close>
+  obtains p x where \<open>io = Out p x\<close> \<open>(p, x) \<in> cmset (S - S')\<close>
     \<open>op' = mset_op S (cminsert (p, x) S') op\<close>
   | op'' where \<open>io = Tau\<close> \<open>step Tau op op''\<close> \<open>op' = mset_op S S' op''\<close>
   | p x op'' where \<open>io = Tau\<close> \<open>step (Out p x) op op''\<close> \<open>op' = mset_op (cminsert (p, x) S) S' op''\<close>
@@ -44,7 +44,7 @@ lemma step_mset_op_elim:
   by (atomize_elim, subst (asm) mset_op.code) (auto del: disjCI split: op.splits; fastforce)
 
 lemma step_mset_op_intro_Out[intro]:
-  \<open>io = Out p x \<Longrightarrow> in_cmset (p, x) (S - S') \<Longrightarrow> op' = mset_op S (cminsert (p, x) S') op \<Longrightarrow>
+  \<open>io = Out p x \<Longrightarrow> (p, x) \<in> cmset (S - S') \<Longrightarrow> op' = mset_op S (cminsert (p, x) S') op \<Longrightarrow>
   step io (mset_op S S' op) op'\<close>
   using cin.rep_eq by (subst mset_op_code) fastforce
 
@@ -120,7 +120,7 @@ lemma wstep_mset_op_elim:
   assumes \<open>wstep io (mset_op S S' op) op'\<close>
   obtains (Output) op'' op''' xs ys p x where \<open>io = Out p x\<close>
     \<open>wsteps (map (case_prod VOut) xs) op op''\<close>
-    \<open>in_cmset (p, x) (cmset_of_list xs + S - S')\<close>
+    \<open>(p, x) \<in> cmset (cmset_of_list xs + S - S')\<close>
     \<open>wsteps (map (case_prod VOut) ys) op'' op'''\<close>
     \<open>op' = mset_op (cmset_of_list (xs @ ys) + S) (cminsert (p, x) S') op'''\<close>
   | (Silent) op'' op''' xs ys where \<open>io = Tau\<close>
@@ -139,7 +139,7 @@ proof -
   next
     case (Out p x)
     then have \<open>step (Out p x) op1 op2\<close> using op1_op2(2) by simp
-    then have p_x: \<open>in_cmset (p, x) (cmset_of_list xs + S - S')\<close>
+    then have p_x: \<open>(p, x) \<in> cmset (cmset_of_list xs + S - S')\<close>
       and \<open>op2 = mset_op (cmset_of_list xs + S) (cminsert (p, x) S') op''\<close>
       using op''_xs step_mset_op_elim by blast+
     then obtain op''' ys where \<open>wsteps (map (case_prod VOut) ys) op'' op'''\<close>
@@ -208,14 +208,14 @@ proof (induction \<open>map (case_prod VOut) xs\<close> arbitrary: xs op S rule:
 qed auto
 
 lemma wsteps_map_VOut_wstep_out_mset_op:
-  \<open>wsteps (map (case_prod VOut) xs) op op' \<Longrightarrow> in_cmset (p, x) (cmset_of_list xs + S - S') \<Longrightarrow>
+  \<open>wsteps (map (case_prod VOut) xs) op op' \<Longrightarrow> (p, x) \<in> cmset (cmset_of_list xs + S - S') \<Longrightarrow>
   wstep (Out p x) (mset_op S S' op) (mset_op (cmset_of_list xs + S) (cminsert (p, x) S') op')\<close>
   using wsteps_map_VOut_step_taus_mset_op wstep_trans(1) step_mset_op_intro_Out by metis
 
 coinductive mset_op_trace where
   \<open>\<forall>op' xs. wsteps (map (case_prod VOut) xs) op op' \<longrightarrow> cmset_of_list xs + S - S' = cmempty \<Longrightarrow>
   mset_op_trace S S' op LNil\<close>
-| \<open>wsteps (map (case_prod VOut) xs) op op' \<Longrightarrow> in_cmset (p, x) (cmset_of_list xs + S - S') \<Longrightarrow>
+| \<open>wsteps (map (case_prod VOut) xs) op op' \<Longrightarrow> (p, x) \<in> cmset (cmset_of_list xs + S - S') \<Longrightarrow>
   mset_op_trace (cmset_of_list xs + S) (cminsert (p, x) S') op' vios \<Longrightarrow>
   mset_op_trace S S' op (LCons (VOut p x) vios)\<close>
 
@@ -491,12 +491,12 @@ section \<open>Trace Soundness\<close>
 text \<open>Outputs of the operator agree with the set semantics.\<close>
 
 lemma mset_op_trace_soundness:
-  assumes \<open>VOut p x \<in> lset vios\<close> \<open>mset_op_trace S S' op vios\<close> \<open>\<not>in_cmset (p, x) (S - S')\<close>
+  assumes \<open>VOut p x \<in> lset vios\<close> \<open>mset_op_trace S S' op vios\<close> \<open>(p, x) \<notin> cmset (S - S')\<close>
   obtains vios' where \<open>VOut p x \<in> lset vios'\<close> \<open>wtraced op vios'\<close>
 proof (atomize_elim, insert assms, induction vios arbitrary: op S S' rule: lset_induct)
   case (find vios op S S')
   obtain xs op' where wsteps_xs: \<open>wsteps (map (case_prod VOut) xs) op op'\<close>
-    and \<open>in_cmset (p, x) (cmset_of_list xs + S - S')\<close>
+    and \<open>(p, x) \<in> cmset (cmset_of_list xs + S - S')\<close>
     using mset_op_trace.cases[OF find(1)] by blast
   then have p_x: \<open>(p, x) \<in> set xs\<close>
     using in_cmset_plus_minus[OF _ find(2)] by fastforce
@@ -507,7 +507,7 @@ next
   obtain p' x' where p'_x': \<open>vio = VOut p' x'\<close>
     using mset_op_trace.cases[OF step.prems(1)] by fastforce
   then obtain xs op' where xs_op': \<open>wsteps (map (case_prod VOut) xs) op op'\<close>
-    \<open>in_cmset (p', x') (cmset_of_list xs + S - S')\<close>
+    \<open>(p', x') \<in> cmset (cmset_of_list xs + S - S')\<close>
     \<open>mset_op_trace (cmset_of_list xs + S) (cminsert (p', x') S') op' vios\<close>
     using mset_op_trace.cases[OF step.prems(1)] by blast
   then show ?case
@@ -517,9 +517,9 @@ next
     then show ?thesis using xs_op'(1) True wsteps_wtraced by force
   next
     case False
-    then have \<open>\<not>in_cmset (p, x) (cmset_of_list xs + S - S')\<close>
+    then have \<open>(p, x) \<notin> cmset (cmset_of_list xs + S - S')\<close>
       using in_cmset_plus_minus[OF _ step.prems(2)] by fastforce
-    then have \<open>\<not>in_cmset (p, x) (cmset_of_list xs + S - cminsert (p', x') S')\<close>
+    then have \<open>(p, x) \<notin> cmset (cmset_of_list xs + S - cminsert (p', x') S')\<close>
       using cminsert_is_plus cmset_minus_plus add.commute in_cmset_minus_left by metis
     then obtain vios' where vios': \<open>VOut p x \<in> lset vios'\<close> \<open>wtraced op' vios'\<close>
       using step.IH[OF xs_op'(3)] by blast
@@ -537,7 +537,7 @@ lemma wfinished_mset_op_cmempty[intro]:
   shows \<open>S - S' = cmempty\<close>
 proof (rule ccontr)
   assume \<open>S - S' \<noteq> cmempty\<close>
-  then obtain p x where p_x: \<open>in_cmset (p, x) (S - S')\<close>
+  then obtain p x where p_x: \<open>(p, x) \<in> cmset (S - S')\<close>
     unfolding cmset_alt cmset_eq_iff by fastforce
   then show False using assms step_not_wfinished[of \<open>VOut p x\<close>] step_mset_op_intro_Out by auto
 qed
@@ -601,14 +601,14 @@ proof (coinduction arbitrary: op S S')
         wstep_mset_op_elim IO.simps(4,6) by (smt (verit, best))
     have \<open>wstep (Out p x) (mset_op S S' op) op'\<close> using wstep_exec_VOut_sound vio_op'(2) p_x by meson
     then obtain op'' op''' xs ys where \<open>wsteps (map (case_prod VOut) xs) op op''\<close>
-      and in_cmset_p_x: \<open>in_cmset (p, x) (cmset_of_list xs + S - S')\<close>
+      and p_x_in_cmset: \<open>(p, x) \<in> cmset (cmset_of_list xs + S - S')\<close>
       and \<open>wsteps (map (case_prod VOut) ys) op'' op'''\<close>
       and op': \<open>op' = mset_op (cmset_of_list (xs @ ys) + S) (cminsert (p, x) S') op'''\<close>
       using wstep_mset_op_elim IO.inject(2) IO.simps(8) by (smt (verit, best))
     then have \<open>wsteps (map (case_prod VOut) (xs @ ys)) op op'''\<close> by auto
     moreover have \<open>trace_exec (mset_op S S' op) = LCons (VOut p x) (trace_exec op')\<close>
       using False vio_op'(1) p_x by (subst trace_exec.code) (auto split: prod.splits)
-    moreover have \<open>in_cmset (p, x) (cmset_of_list (xs @ ys) + S - S')\<close> using in_cmset_p_x
+    moreover have \<open>(p, x) \<in> cmset (cmset_of_list (xs @ ys) + S - S')\<close> using p_x_in_cmset
     proof (cases rule: in_cmset_minus_elim)
       case (less n m)
       then show ?thesis using add.assoc add.commute cmcount_less_in_cmset_minus cmcount_plus
@@ -628,13 +628,13 @@ text \<open>Every specified output is eventually produced by the operator.\<clos
 
 lemma mset_op_trace_completeness:
   assumes \<open>VOut p x \<in> lset vios\<close> \<open>wtraced op (vios :: ('i, 'o, 'd) VIO llist)\<close>
-    \<open>\<forall>vio \<in> lset vios. \<not>is_VInp vio\<close> \<open>\<not>in_cmset (p, x) S'\<close>
+    \<open>\<forall>vio \<in> lset vios. \<not>is_VInp vio\<close> \<open>(p, x) \<notin> cmset S'\<close>
   obtains vios' :: \<open>('i, 'o, 'd) VIO llist\<close> where \<open>mset_op_trace S S' op vios'\<close>
     \<open>VOut p x \<in> lset vios'\<close>
 proof -
   obtain op' xs where op'_xs: \<open>wsteps (map (case_prod VOut) xs) op op'\<close> and \<open>(p, x) \<in> set xs\<close>
     using in_wtraced_in_wsteps[OF assms(1-3)] by blast
-  then have \<open>in_cmset (p, x) (cmset_of_list xs + S - S')\<close> using assms(4) cmcount_less_in_cmset_minus
+  then have \<open>(p, x) \<in> cmset (cmset_of_list xs + S - S')\<close> using assms(4) cmcount_less_in_cmset_minus
       cmcount_plus cmset_alt iadd_is_0 cmset_cmset_of_list linorder_not_less mem_Collect_eq
       zero_order(2) by (metis (mono_tags, lifting))
   then show ?thesis
@@ -666,13 +666,13 @@ next
     then obtain p x where p_x: \<open>vio = VOut p x\<close> using wstep_mset_op_elim io_of_vio_inverse
         io_of_vio_not_Tau(1) vio_of_io.simps(2) by (smt (verit))
     then obtain op'' op''' xs ys where op''_xs: \<open>wsteps (map (case_prod VOut) xs) op op''\<close>
-      and in_cmset_p_x: \<open>in_cmset (p, x) (cmset_of_list xs + S - S')\<close>
+      and p_x_in_cmset: \<open>(p, x) \<in> cmset (cmset_of_list xs + S - S')\<close>
       and op'''_ys: \<open>wsteps (map (case_prod VOut) ys) op'' op'''\<close>
       and op': \<open>op' = mset_op (cmset_of_list (xs @ ys) + S) (cminsert (p, x) S') op'''\<close>
       using wstep_mset_op_elim Step(2) IO.inject(2) io_of_vio.simps(2) io_of_vio_not_Tau(1)
       by (smt (verit, best))
     then have \<open>wsteps (map (case_prod VOut) (xs @ ys)) op op'''\<close> by auto
-    moreover have \<open>in_cmset (p, x) (cmset_of_list (xs @ ys) + S - S')\<close> using in_cmset_p_x
+    moreover have \<open>(p, x) \<in> cmset (cmset_of_list (xs @ ys) + S - S')\<close> using p_x_in_cmset
     proof (cases rule: in_cmset_minus_elim)
       case (less n m)
       then show ?thesis using add.assoc add.commute cmcount_less_in_cmset_minus cmcount_plus
@@ -721,12 +721,12 @@ qed
 
 lemma step_mset_spec_op_elim:
   assumes \<open>step io (mset_spec_op S S') op'\<close>
-  obtains p x where \<open>io = Out p x\<close> \<open>in_cmset (p, x) (S - S')\<close>
+  obtains p x where \<open>io = Out p x\<close> \<open>(p, x) \<in> cmset (S - S')\<close>
     \<open>op' = mset_spec_op S (cminsert (p, x) S')\<close>
   using assms cin.rep_eq by (atomize_elim, subst (asm) mset_spec_op.code) fastforce
 
 lemma step_mset_spec_op_intro_Out[intro!]:
-  \<open>io = Out p x \<Longrightarrow> in_cmset (p, x) (S - S') \<Longrightarrow> op' = mset_spec_op S (cminsert (p, x) S') \<Longrightarrow>
+  \<open>io = Out p x \<Longrightarrow> (p, x) \<in> cmset (S - S') \<Longrightarrow> op' = mset_spec_op S (cminsert (p, x) S') \<Longrightarrow>
   step io (mset_spec_op S S') op'\<close>
   using cin.rep_eq by (subst mset_spec_op.code) fastforce
 
@@ -753,7 +753,7 @@ qed (simp add: assms)
 
 coinductive mset_spec_op_trace where
   \<open>S - S' = cmempty \<Longrightarrow> mset_spec_op_trace S S' LNil\<close>
-| \<open>in_cmset (p, x) (S - S') \<Longrightarrow> mset_spec_op_trace S (cminsert (p, x) S') vios \<Longrightarrow>
+| \<open>(p, x) \<in> cmset (S - S') \<Longrightarrow> mset_spec_op_trace S (cminsert (p, x) S') vios \<Longrightarrow>
    mset_spec_op_trace S S' (LCons (VOut p x) vios)\<close>
 
 lemma mset_spec_op_trace_no_VInp:
@@ -763,26 +763,26 @@ lemma mset_spec_op_trace_no_VInp:
 
 lemma mset_spec_op_trace_in_cmset_minus:
   \<open>vio \<in> lset vios \<Longrightarrow> mset_spec_op_trace S S' vios \<Longrightarrow>
-  in_cmset vio (cmimage (case_prod VOut) (S - S'))\<close>
+  vio \<in> case_prod VOut ` cmset (S - S')\<close>
 proof (induct vios arbitrary: S' rule: lset_induct)
   case (find vios S')
-  then obtain p x where p_x: \<open>vio = VOut p x\<close> \<open>in_cmset (p, x) (S - S')\<close>
+  then obtain p x where p_x: \<open>vio = VOut p x\<close> \<open>(p, x) \<in> cmset (S - S')\<close>
     using mset_spec_op_trace.cases by blast
-  then show ?case using cmset.set_map by fast
+  then show ?case by fast
 next
   case (step vio' vios S')
-  then obtain p x where p_x: \<open>vio' = VOut p x\<close> \<open>in_cmset (p, x) (S - S')\<close>
+  then obtain p x where p_x: \<open>vio' = VOut p x\<close> \<open>(p, x) \<in> cmset (S - S')\<close>
     \<open>mset_spec_op_trace S (cminsert (p, x) S') vios\<close> using mset_spec_op_trace.cases by blast
-  then have \<open>in_cmset vio (cmimage (case_prod VOut) (S - (cminsert (p, x) S')))\<close>
+  then have \<open>vio \<in> case_prod VOut ` cmset (S - (cminsert (p, x) S'))\<close>
     using step(3) by fast
-  then have \<open>in_cmset vio (cmimage (case_prod VOut) (S - S' - cmsingle (p, x)))\<close>
+  then have \<open>vio \<in> case_prod VOut ` cmset (S - S' - cmsingle (p, x))\<close>
     using add.commute cminsert_is_plus cmset_minus_plus by metis
   then show ?case
-    using in_cmset_minus_left cmset.set_map imageE image_eqI by (metis (mono_tags, opaque_lifting))
+    using in_cmset_minus_left imageE image_eqI by (metis (mono_tags, opaque_lifting))
 qed
 
 lemma in_cmset_wtraced_mset_spec_op:
-  assumes \<open>in_cmset (p, x) (S - S')\<close>
+  assumes \<open>(p, x) \<in> cmset (S - S')\<close>
   obtains vios where \<open>wtraced (mset_spec_op S S') vios\<close> \<open>VOut p x \<in> lset vios\<close>
   using assms wtraced.intros(2) step_wstep step_mset_spec_op_intro_Out wtraced_trace_exec
     io_of_vio.simps(2) lset_intros(1) by metis
@@ -792,7 +792,7 @@ lemma wfinished_mset_spec_op_cmempty:
   shows \<open>S - S' = cmempty\<close>
 proof (rule ccontr)
   assume \<open>S - S' \<noteq> cmempty\<close>
-  then obtain p x where p_x: \<open>in_cmset (p, x) (S - S')\<close>
+  then obtain p x where p_x: \<open>(p, x) \<in> cmset (S - S')\<close>
     unfolding cmset_alt cmset_eq_iff by fastforce
   then show False using assms step_not_wfinished[of \<open>VOut p x\<close>] step_mset_op_intro_Out by auto
 qed
@@ -827,21 +827,21 @@ lemma mset_op_soundness:
   assumes wbisim: \<open>mset_op cmempty cmempty op \<approx> mset_spec_op S cmempty\<close>
     and wtraced: \<open>VOut p x \<in> lset (vios :: ('i, 'o, 'd) VIO llist)\<close> \<open>wtraced op vios\<close>
     \<open>\<forall>vio \<in> lset vios. \<not>is_VInp vio\<close>
-  shows \<open>in_cmset (p, x) S\<close>
+  shows \<open>(p, x) \<in> cmset S\<close>
 proof -
   obtain vios' :: \<open>('i, 'o, 'd) VIO llist\<close> where vios': \<open>mset_op_trace cmempty cmempty op vios'\<close>
     \<open>VOut p x \<in> lset vios'\<close>
     using mset_op_trace_completeness[OF wtraced] cmset_cmempty empty_iff by metis
   then have \<open>mset_spec_op_trace S cmempty vios'\<close> using wbisim_wtraces[OF wbisim]
     unfolding wtraces_def wtraced_mset_op wtraced_mset_spec_op by blast
-  then have \<open>in_cmset (VOut p x) (cmimage (case_prod (VOut:: 'o \<Rightarrow> 'd \<Rightarrow> ('i, 'o, 'd) VIO)) S)\<close>
+  then have \<open>VOut p x \<in> (case_prod (VOut :: 'o \<Rightarrow> 'd \<Rightarrow> ('i, 'o, 'd) VIO)) ` cmset S\<close>
     using mset_spec_op_trace_in_cmset_minus[OF vios'(2)] by fastforce
-  then show ?thesis using cmset.set_map imageE VIO.simps(2) internal_case_prod_conv
-      internal_case_prod_def surj_pair by (smt (verit, ccfv_SIG))
+  then show ?thesis using imageE VIO.simps(2) internal_case_prod_conv internal_case_prod_def
+      surj_pair by (smt (verit, ccfv_SIG))
 qed
 
 lemma mset_op_completeness:
-  assumes wbisim: \<open>mset_op cmempty cmempty op \<approx> mset_spec_op S cmempty\<close> and p_x: \<open>in_cmset (p, x) S\<close>
+  assumes wbisim: \<open>mset_op cmempty cmempty op \<approx> mset_spec_op S cmempty\<close> and p_x: \<open>(p, x) \<in> cmset S\<close>
   obtains vios where \<open>VOut p x \<in> lset (vios :: ('i, 'o, 'd) VIO llist)\<close> \<open>wtraced op vios\<close>
 proof -
   obtain vios' :: \<open>('i, 'o, 'd) VIO llist\<close> where \<open>mset_op_trace cmempty cmempty op vios'\<close>

@@ -295,8 +295,8 @@ lemma correctness_gen:
       (f (coll ((map (\<lambda>(d, t'). Data t' (projl d)) (chns (1, 1))) @@- lxs) t))))
   |`| cUn (ts lxs) (snd |`| cset_from_list (chns (1, 1)))))\<close>
     \<open>SO = cmset_of_list (map (Pair (1, 1)) (outpu (os 1) 1))\<close>
-    \<open>\<forall>t. in_cmset t (cmimage (snd \<circ> snd) (S + SO)) \<longrightarrow> \<not>frontier_less_equal (front (os 1) 1) t\<close>
-    \<open>\<forall>t. in_cmset t (cmimage (snd \<circ> snd) (S + SO + SP)) \<longrightarrow>
+    \<open>\<forall>t. t \<in> snd ` snd ` cmset (S + SO) \<longrightarrow> \<not>frontier_less_equal (front (os 1) 1) t\<close>
+    \<open>\<forall>t. t \<in> snd ` snd ` cmset (S + SO + SP) \<longrightarrow>
   (\<exists>xs. cmimage (projr \<circ> fst \<circ> snd) (cmfilter (\<lambda>(_, (_, t')). t' = t) (S + SO + SP))
   = cmset_of_list (f xs))\<close>
     \<open>timely_input_stream lxs (mset (ocaps (os 0) 1))\<close>
@@ -315,7 +315,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
   proof -
     define R where \<open>R = ?R\<close>
     have "\<exists>op2'. step (Out (p, 1) (d, t)) (mset_spec_op (S + SO + SP) D) op2' \<and> ((~) OO \<U> R OO (\<approx>)) (mset_op S (cminsert ((p, 1), d, t) D) (dataflow_op sg (map_op (case_sum id id) (case_sum id id) (comp_op comp_wire (case_sum (\<lambda>_. []) (map Inr \<circ> cbufs)) (map_op (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (ooo_input_op {|1|} os_input)) (map_op (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (batch_op [1] f id os_batch)))))) op2'"
-      if "in_cmset ((p, 1), d, t) (S - D)"
+      if "((p, 1), (d, t)) \<in> cmset (S - D)"
       for p :: 2
         and d :: "'d1 + 'd2"
         and t :: 't
@@ -573,13 +573,14 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
           by (simp add: SP'_def)
         moreover have "SO' = cmset_of_list (map (Pair (1, 1)) (outpu (os' 1) 1))"
           by (simp add: SO'_def)
-        moreover have "\<forall>t. in_cmset t (cmimage (snd \<circ> snd) (S + SO')) \<longrightarrow> \<not>frontier_less_equal (front (os' 1) 1) t"
-          by (simp add: sets_inv(3) SO'_alt os_inv(2) os'_def os_batch' os_batch''_def operator_state.defs cmimage_plus cmset_plus cmimage_cmset_of_list split_beta outs_not_frontier_less_equal image_image)
-        moreover have "\<forall>t. in_cmset t (cmimage (snd \<circ> snd) (S + SO' + SP')) \<longrightarrow> (\<exists>xs. cmimage (projr \<circ> fst \<circ> snd) (cmfilter (\<lambda>(_, (_, t')). t' = t) (S + SO' + SP')) = cmset_of_list (f xs))"
+        moreover have "\<forall>t. t \<in> snd ` snd ` cmset (S + SO') \<longrightarrow> \<not>frontier_less_equal (front (os' 1) 1) t"
+          using sets_inv(3) outs_not_frontier_less_equal by (auto simp add: SO'_alt os'_def
+              os_inv(2) os_batch' os_batch''_def operator_state.defs cmset_plus)
+        moreover have "\<forall>t. t \<in> snd ` snd ` cmset (S + SO' + SP') \<longrightarrow> (\<exists>xs. cmimage (projr \<circ> fst \<circ> snd) (cmfilter (\<lambda>(_, (_, t')). t' = t) (S + SO' + SP')) = cmset_of_list (f xs))"
           using sets_inv(4) by (simp add: \<open>SO' + SP' = SO + SP\<close> add.assoc)
         moreover have "timely_input_stream lxs (mset (ocaps (os' 0) 1))"
           by (simp add: input_stream_inv os'_def)
-        ultimately show ?thesis unfolding R_def h_def by blast
+        ultimately show ?thesis unfolding R_def h_def by - (intro exI conjI, assumption+)
       qed
       then show ?thesis using bisim_refl wbisim_refl wb_upto_b_base by blast
     qed
@@ -652,14 +653,14 @@ next
   + cmUnion (cmset_of_cset ((\<lambda>t. cmset_of_list (map (\<lambda>d. ((1, 1), (Inr d, t)))
     (f (coll ((map (\<lambda>(d :: 'd1 + 'd2, t). Data t (projl d)) (inputs_at_target init_op_states (1, 1))) @@- lxs) t))))
   |`| (cUn (ts lxs) (cset_from_list (map snd (inputs_at_target init_op_states (1, 1)))))))\<close>
-  show \<open>\<forall>t. in_cmset t (cmimage (snd \<circ> snd) M) \<longrightarrow>
+  show \<open>\<forall>t. t \<in> snd ` snd ` cmset M \<longrightarrow>
   (\<exists>xs. cmimage (projr \<circ> fst \<circ> snd) (cmfilter (\<lambda>(_, (_, t')). t' = t) M) = cmset_of_list (f xs))\<close>
     apply (simp add: inputs_at_target_def M_def)
-    apply safe
+    apply (intro allI impI)
     subgoal for t
       apply (rule exI[of _ \<open>coll lxs t\<close>])
       apply (subgoal_tac \<open>t |\<in>| ts lxs\<close>)
-       apply (simp add: cmfilter_cmUnion cmimage_cmUnion cmset.map_comp comp_def)
+       apply (simp add: cmset_cmUnion cmfilter_cmUnion cmimage_cmUnion cmset.map_comp)
        apply (unfold cmset_eq_iff)
        apply (rule allI)
       subgoal for d
@@ -679,7 +680,7 @@ next
           done
         apply (simp add: cmfilter_cmset_of_list filter_map comp_def filter_True cmimage_cmset_of_list)
         done
-      apply (force simp add: cmset_cmUnion cmset.set_map)
+      apply (force simp add: cmset_cmUnion)
       done
     done
 qed (auto simp add: init_subgraph_def ty1_check_def ty2_check_def input_ocaps_inv_def inputs_at_target_def operator_state.defs assms)
