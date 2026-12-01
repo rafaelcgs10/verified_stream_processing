@@ -510,9 +510,22 @@ lemma cmempty_minus[simp]:
   \<open>M - cmempty = M\<close>
   using cmset_eq_iff cmcount_cmempty cmcount_minus idiff_0 idiff_0_right by metis+
 
-lemma cminsert_minus:
-  \<open>x \<in> cmset M \<Longrightarrow> cminsert x (M - cmsingle x) = M\<close>
-  unfolding cmset_eq_iff cmset_alt cmcount_cminsert cmcount_minus using neq_zero_conv_eSuc by force
+(* TODO: Move. *)
+definition cmremove1 :: \<open>'a \<Rightarrow> 'a cmset \<Rightarrow> 'a cmset\<close> where
+  \<open>cmremove1 x M = M - cmsingle x\<close>
+
+lemma not_in_cmset_cmremove1:
+  \<open>x \<notin> cmset M \<Longrightarrow> cmremove1 x M = M\<close>
+  unfolding cmremove1_def cmset_eq_iff cmcount_minus cmset_alt cmcount_cminsert by simp
+
+lemma cminsert_cmremove1:
+  \<open>x \<in> cmset M \<Longrightarrow> cminsert x (cmremove1 x M) = M\<close>
+  unfolding cmremove1_def cmset_eq_iff cmset_alt cmcount_cminsert cmcount_minus
+  using neq_zero_conv_eSuc by force
+
+lemma cmremove1_cminsert[simp]:
+  \<open>cmremove1 x (cminsert x M) = M\<close>
+  unfolding cmremove1_def cmset_eq_iff cmcount_minus cmcount_cminsert by force
 
 context begin
 interpretation cmset_as_typedef .
