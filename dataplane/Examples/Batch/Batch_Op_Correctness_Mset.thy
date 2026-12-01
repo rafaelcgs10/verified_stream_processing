@@ -350,7 +350,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
       subgraph_inv(1) by simp
   have graph_summar_sg: \<open>graph_summar_nt (summ sg) (nxt sg) os\<close> using subgraph_inv(1) os_inv(5)
       graph_summar_nt[OF _ _ _ subgraph_inv(2)] dataflow_tree_to_graph_to_raw_summary by metis
-  show ?case (is \<open>wsim ((~) OO \<U> ?R OO (\<approx>)) ?op1 ?op2\<close>)
+  show ?case (is \<open>wsim ((~) OO \<U> ?R OO (\<approx>)) _ _\<close>)
   proof -
     define R where \<open>R = ?R\<close>
     have "\<exists>op2'. step (Out (p, 1) (d, t)) (mset_spec_op (S + SO + SP) D) op2' \<and> ((~) OO \<U> R OO (\<approx>)) (mset_op S (cminsert ((p, 1), d, t) D) (dataflow_op sg (map_op (case_sum id id) (case_sum id id) (comp_op comp_wire (case_sum (\<lambda>_. []) (map Inr \<circ> cbufs)) (map_op (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (ooo_input_op {|1|} os_input)) (map_op (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (batch_op [1] f id os_batch)))))) op2'"
@@ -603,7 +603,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
               inputs_at_target_def operator_state.defs BULK_BENQ_def fun_eq_iff)
         moreover have "dataplane_tracker_inv os' cbufs sg"
           by (rule dataplane_tracker_inv_mints'[OF dataflow_topo_sg graph_summar_sg dataplane_inv,
-                where m=1 and nid=0 and p=1 and t=t])
+                where m=1 and nid=0 and t=t])
               (use input_stream_inv in \<open>auto simp add: lxs timely_input_stream_def os'_def os_inv(1,6)
   LCons_Mint(2) operator_state.defs add_caps_def fun_eq_iff\<close>)
         moreover have "SP = cmUnion (cmset_of_cset ((\<lambda>t. cmset_of_list (map (\<lambda>d. ((1, 1), Inr d, t))
@@ -623,7 +623,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
       (is \<open>\<exists>_. _ \<and> ((~) OO \<U> R OO (\<approx>)) ?op1' _\<close>)
       if "initia os_batch"
         and "os_batch' |\<in>| batch_op_logic [1] f id os_batch (\<lambda>_. filter (\<lambda>t. \<not>frontier_less_equal (front os_batch 1) t) (ocaps os_batch 1))"
-    for os_batch' :: "(1, 'd1 + 'd2, 'd1, 'd2, 't) operator_state_ty2"
+      for os_batch' :: "(1, 'd1 + 'd2, 'd1, 'd2, 't) operator_state_ty2"
     proof -
       define caps where \<open>caps = (\<lambda>_ :: 1. filter (\<lambda>t. \<not>frontier_less_equal (front os_batch 1) t) (ocaps os_batch 1))\<close>
       define os_batch'' where \<open>os_batch'' = os_batch\<lparr>input := \<lambda>_. filter (\<lambda>(_, t). t \<notin> set (caps 1)) (input os_batch 1)\<rparr>\<close>
@@ -1053,7 +1053,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
           by (simp add: \<open>S' + SO' = S + SO\<close> sets_inv(4))
         moreover have "timely_input_stream lxs (mset (ocaps (os' 0) 1))"
           by (simp add: input_stream_inv os'_def)
-        (* Why is unfolding cmset.set_map[symmetric] "needed" for blast to succeed? *)
+            (* Why is unfolding cmset.set_map[symmetric] "needed" for blast to succeed? *)
         ultimately show ?thesis unfolding R_def cmset.set_map[symmetric] using subgraph_inv
             os_inv(3) chns'_def bufs_inv(2) SO'_def by blast
       qed
@@ -1069,10 +1069,30 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
   qed
 next
   case SIM2
-  then show ?case (is "wsim ((~) OO \<U> ?R OO (\<approx>)) ?op1 ?op2")
+  note subgraph_inv = SIM2(1,2)
+  note os_inv = SIM2(3-10)
+  note bufs_inv = SIM2(11,12)
+  note dataplane_inv = SIM2(13)
+  note sets_inv = SIM2(14-17)
+  note input_stream_inv = SIM2(18)
+  have dataflow_topo_sg: \<open>dataflow_topology (summ sg) (-+-)\<close> using dataflow_topology_raw_summary
+      subgraph_inv(1) by simp
+  have graph_summar_sg: \<open>graph_summar_nt (summ sg) (nxt sg) os\<close> using subgraph_inv(1) os_inv(5)
+      graph_summar_nt[OF _ _ _ subgraph_inv(2)] dataflow_tree_to_graph_to_raw_summary by metis
+  then show ?case (is \<open>wsim ((~) OO \<U> ?R OO (\<approx>)) _ _\<close>)
   proof -
     define R where \<open>R = ?R\<close>
-    show ?thesis sorry
+    show ?thesis
+    proof -
+      have "\<exists>op2'. wstep (Out (nid, 1) (d, t)) (mset_op S D (dataflow_op sg (dataflow_tree_to_operator cbufs (Comp [(0, 1) \<mapsto> (0, 1)] (input_dt os_input) (batch_dt os_batch f))))) op2' \<and> ((~) OO \<U> R OO (\<approx>)) (mset_spec_op (S + SO + SP) (cminsert ((nid, 1), d, t) D)) op2'"
+        (is \<open>\<exists>_. _ \<and> ((~) OO \<U> R OO (\<approx>)) ?op1' _\<close>)
+        if nid_d_t: "((nid, 1), d, t) \<in> cmset (S + SO + SP - D)"
+        for nid :: "2"
+          and d :: "'d1 + 'd2"
+          and t :: 't
+        sorry
+      then show ?thesis unfolding R_def[symmetric] wsim_def by (clarsimp elim!: step_mset_spec_op_elim)
+    qed
   qed
 qed
 
