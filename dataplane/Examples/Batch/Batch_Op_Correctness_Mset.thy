@@ -273,6 +273,7 @@ lemma dataplane_tracker_inv_progress':
   dataplane_tracker_inv os' cbufs sg'\<close>
   using dataplane_tracker_inv_progress by fast
 
+(* TODO: Move. *)
 lemma dataplane_tracker_inv_front_update':
   \<open>dataflow_topology (summ sg) ((-+-) :: 't :: {canonically_ordered_monoid_add, ordered_ab_semigroup_monoid_add_imp_le, order_ccompare, bot} \<Rightarrow> _) \<Longrightarrow>
   graph_summar_nt (summ sg) (nxt sg) os \<Longrightarrow>
@@ -281,6 +282,14 @@ lemma dataplane_tracker_inv_front_update':
   os' = os(nid := (os nid)\<lparr>front := frontier \<circ> (\<lambda>p. c_imp c (Loc nid (Trg p)))\<rparr>) \<Longrightarrow>
   dataplane_tracker_inv os' cbufs sg'\<close>
   using dataplane_tracker_inv_front_update by fast
+
+(* TODO: Move. *)
+lemma dataplane_tracker_inv_mints':
+  \<open>dataflow_topology (summ sg) (-+-) \<Longrightarrow> graph_summar_nt (summ sg) (subgraph.nxt sg) os \<Longrightarrow>
+  dataplane_tracker_inv os cbufs sg \<Longrightarrow> 0 < m \<Longrightarrow> \<exists>t'\<in>set (ocaps (os nid) p). t' \<le> t \<Longrightarrow>
+  os' = os(nid := (os nid)\<lparr>ocaps := (ocaps (os nid))(p := ocaps (os nid) p @ replicate m t),
+  inter := operator_state.inter (os nid) @ [(p, t, int m)]\<rparr>) \<Longrightarrow> dataplane_tracker_inv os' cbufs sg\<close>
+  using dataplane_tracker_inv_mints by blast
 
 (* TODO: Move. *)
 lemma cfilter_cfilter':
@@ -466,10 +475,150 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
       then show ?thesis using bisim_refl wbisim_refl wb_upto_b_base by blast
     qed
     moreover have "\<exists>op2'. (step Tau)\<^sup>*\<^sup>* (mset_spec_op (S + SO + SP) D) op2' \<and> ((~) OO \<U> R OO (\<approx>)) (mset_op S D (dataflow_op sg (map_op (case_sum id id) (case_sum id id) (comp_op comp_wire (case_sum (\<lambda>_. []) (map Inr \<circ> cbufs)) (map_op (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (ooo_input_op {|1|} (os_input'\<lparr>front := front os_input, initia := True\<rparr>))) (map_op (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (batch_op [1] f id os_batch)))))) op2'"
+      (is \<open>\<exists>_. _ \<and> ((~) OO \<U> R OO (\<approx>)) ?op1' _\<close>)
       if "initia os_input"
-        and "os_input' |\<in>| ooo_input_op_logic {|1|} os_input"
+        and os_input': "os_input' |\<in>| ooo_input_op_logic {|1|} os_input"
       for os_input' :: "(1, 'd1 + 'd2, 'd1, 't) input_state"
-      using that sorry
+    proof -
+      define os' where \<open>os' = os(0 := operator_state.truncate os_input')\<close>
+      have "?op1' = mset_op S D (dataflow_op sg (dataflow_tree_to_operator cbufs (Comp [(0, 1) \<mapsto> (0, 1)] (input_dt os_input') (batch_dt os_batch f))))"
+        using that(1) ooo_input_op_logic_collapse[OF os_input']
+        by (simp add: dataflow_tree_to_operator_def comp_def)
+      moreover have "os_batch = operator_state.extend (os' 1) \<lparr>en1 = Inl, de1 = projl, is_en1 = isl, en2 = Inr, de2 = projr, is_en2 = isr\<rparr>"
+        by (simp add: os'_def os_inv(2))
+      moreover have "input_ocaps_inv (os' 1)" by (simp add: os'_def os_inv(8))
+      moreover have "SO = cmset_of_list (map (Pair (1, 1)) (outpu (os' 1) 1))"
+        by (simp add: os'_def sets_inv(2))
+      moreover have "\<forall>t \<in> snd ` snd ` cmset (S + SO). \<not> frontier_less_equal (front (os' 1) 1) t"
+        by (simp add: os'_def sets_inv(3))
+      note * = calculation this
+      consider (LNil) \<open>es os_input 1 = LNil\<close> \<open>ocaps os_input 1 \<noteq> []\<close>
+        \<open>os_input' = drop_caps os_input (map (\<lambda>t. Cap t 1) (ocaps os_input 1))\<close>
+        | (LCons_Data) t d lxs' where \<open>es os_input 1 = LCons (Data t d) lxs'\<close>
+          \<open>os_input' = produces (os_input\<lparr>es := (es os_input)(1 := lxs')\<rparr>) [(en1 os_input d, Cap t 1)]\<close>
+        | (LCons_Drop) t lxs' where \<open>es os_input 1 = LCons (Drop t) lxs'\<close>
+          \<open>os_input' = drop_caps (os_input\<lparr>es := (es os_input)(1 := lxs')\<rparr>) [Cap t 1]\<close>
+        | (LCons_Mint) t lxs' where \<open>es os_input 1 = LCons (Mint t) lxs'\<close>
+          \<open>os_input' = add_caps (os_input\<lparr>es := (es os_input)(1 := lxs')\<rparr>) [Cap t 1]\<close> using os_input'
+        unfolding ooo_input_op_logic_def by (clarsimp split: llist.splits event.splits if_splits)
+      then have \<open>R ?op1' (mset_spec_op (S + SO + SP) D)\<close>
+      proof cases
+        case LNil
+        then have \<open>lxs = LNil\<close> by (simp add: os_inv(1) operator_state.defs)
+        moreover from this have "os_input' = operator_state.extend (os' 0) \<lparr>en1 = Inl, de1 = projl, is_en1 = isl, es = \<lambda>_. LNil\<rparr>"
+          by (simp add: LNil(3) os'_def os_inv(1) drop_caps_def operator_state.defs)
+        moreover have "ty1_check os_input' (curry cbufs 0)" using os_inv(3)
+          by (simp add: ty1_check_def LNil(3))
+        moreover have "\<forall>n. intsum (os' n) = (\<lambda>p1 p2. raw_summary (Loc n (Trg p1)) (Loc n (Src p2)))"
+          by (simp add: os_inv(1,5) os'_def LNil(3) operator_state.defs)
+        moreover have "input (os' 0) = (\<lambda>_. [])" by (simp add: os_inv(1,6) os'_def LNil(3)
+              operator_state.defs)
+        moreover have "initia (os' 0)" by (simp add: os_inv(1,7) os'_def LNil(3) operator_state.defs)
+        moreover have "chns = outputs_at_target (summ sg) os' >> cbufs >> inputs_at_target os'"
+          by (auto simp add: subgraph_inv(1) bufs_inv(1) os_inv(1) os'_def LNil(3)
+              inputs_at_target_def operator_state.defs)
+        moreover have "dataplane_tracker_inv os' cbufs sg"
+          by (rule dataplane_tracker_inv_drop_caps_all[OF dataflow_topo_sg graph_summar_sg subgraph_inv(2) dataplane_inv, of _ 0 1])
+            (auto simp add: os_inv(1) os'_def LNil(3) operator_state.defs drop_caps_def)
+        moreover have "timely_input_stream LNil (mset (ocaps (os' 0) 1))"
+          by (simp add: os_inv(1) os'_def LNil(3) operator_state.defs drop_caps_def)
+        ultimately show ?thesis unfolding R_def using * subgraph_inv os_inv(4) bufs_inv(2)
+            sets_inv(1,4) by blast
+      next
+        case LCons_Data
+        define chns' where \<open>chns' = BENQ (1, 1) (en1 os_input d, t) chns\<close>
+        have lxs: \<open>lxs = LCons (Data t d) lxs'\<close> using LCons_Data(1) by (simp add: os_inv(1) operator_state.defs)
+        moreover have "os_input' = operator_state.extend (os' 0) \<lparr>en1 = Inl, de1 = projl, is_en1 = isl, es = \<lambda>_. lxs'\<rparr>"
+          by (simp add: LCons_Data(2) os'_def os_inv(1) produces_def operator_state.defs fun_eq_iff)
+        moreover have "ty1_check os_input' (curry cbufs 0)" using os_inv(3)
+          by (simp add: ty1_check_def LCons_Data(2) os_inv(1) operator_state.defs)
+        moreover have "\<forall>n. intsum (os' n) = (\<lambda>p1 p2. raw_summary (Loc n (Trg p1)) (Loc n (Src p2)))"
+          by (simp add: os_inv(1,5) os'_def LCons_Data(2) operator_state.defs)
+        moreover have "input (os' 0) = (\<lambda>_. [])" by (simp add: os_inv(1,6) os'_def LCons_Data(2)
+              operator_state.defs)
+        moreover have "initia (os' 0)" by (simp add: os_inv(1,7) os'_def LCons_Data(2) operator_state.defs)
+        moreover have "chns' = outputs_at_target (summ sg) os' >> cbufs >> inputs_at_target os'"
+          by (simp add: subgraph_inv(1) bufs_inv(1) chns'_def os_inv(1) os'_def LCons_Data(2)
+              inputs_at_target_def operator_state.defs BULK_BENQ_def BENQ_def fun_eq_iff)
+        moreover have "dataplane_tracker_inv os' cbufs sg"
+          by (rule dataplane_tracker_inv_produces_drops'[OF dataflow_topo_sg graph_summar_sg subgraph_inv(2) dataplane_inv _ refl refl refl refl refl,
+                where nid=0 and oputs=\<open>\<lambda>_. [(en1 os_input d, t)]\<close> and drops=\<open>\<lambda>_. []\<close> and produs=\<open>[(1, t, 1)]\<close>])
+              (use input_stream_inv in \<open>auto simp add: lxs timely_input_stream_def os'_def os_inv(1)
+  LCons_Data(2) operator_state.defs produces_def filter_True enum_num1_def fun_eq_iff
+  update_zmultiset_singleton(2)\<close>)
+        moreover have "SP = cmUnion (cmset_of_cset ((\<lambda>t. cmset_of_list (map (\<lambda>d. ((1, 1), Inr d, t))
+  (f (coll (map (\<lambda>(d, t'). Data t' (projl d)) (chns' (1, 1)) @@- lxs') t))))
+  |`| cUn (ts lxs') (snd |`| cset_from_list (chns' (1, 1)))))" by (simp add: sets_inv(1) lxs
+        chns'_def os_inv(1) operator_state.defs)
+        moreover have "timely_input_stream lxs' (mset (ocaps (os' 0) 1))"
+          using timely_input_stream_DataI input_stream_inv by (auto simp add: os_inv(1) os'_def
+              LCons_Data(2) lxs operator_state.defs)
+        ultimately show ?thesis unfolding R_def using * subgraph_inv os_inv(4) bufs_inv(2)
+            sets_inv(4) by blast
+      next
+        case LCons_Drop
+        have lxs: \<open>lxs = LCons (Drop t) lxs'\<close> using LCons_Drop(1) by (simp add: os_inv(1) operator_state.defs)
+        moreover have "os_input' = operator_state.extend (os' 0) \<lparr>en1 = Inl, de1 = projl, is_en1 = isl, es = \<lambda>_. lxs'\<rparr>"
+          by (simp add: LCons_Drop(2) os'_def os_inv(1) drop_caps_def operator_state.defs fun_eq_iff)
+        moreover have "ty1_check os_input' (curry cbufs 0)" using os_inv(3)
+          by (simp add: ty1_check_def LCons_Drop(2) os_inv(1) operator_state.defs)
+        moreover have "\<forall>n. intsum (os' n) = (\<lambda>p1 p2. raw_summary (Loc n (Trg p1)) (Loc n (Src p2)))"
+          by (simp add: os_inv(1,5) os'_def LCons_Drop(2) operator_state.defs)
+        moreover have "input (os' 0) = (\<lambda>_. [])" by (simp add: os_inv(1,6) os'_def LCons_Drop(2)
+              operator_state.defs)
+        moreover have "initia (os' 0)" by (simp add: os_inv(1,7) os'_def LCons_Drop(2) operator_state.defs)
+        moreover have "chns = outputs_at_target (summ sg) os' >> cbufs >> inputs_at_target os'"
+          by (simp add: subgraph_inv(1) bufs_inv(1) os_inv(1) os'_def LCons_Drop(2)
+              inputs_at_target_def operator_state.defs BULK_BENQ_def fun_eq_iff)
+        moreover have "dataplane_tracker_inv os' cbufs sg"
+          by (rule dataplane_tracker_inv_produces_drops'[OF dataflow_topo_sg graph_summar_sg subgraph_inv(2) dataplane_inv _ refl refl refl refl refl,
+                where nid=0 and oputs=\<open>\<lambda>_. []\<close> and drops=\<open>\<lambda>_. [t]\<close> and produs=\<open>[]\<close>])
+              (use input_stream_inv in \<open>auto simp add: lxs timely_input_stream_def os'_def os_inv(1,6)
+  LCons_Drop(2) operator_state.defs drop_caps_def filter_True enum_num1_def fun_eq_iff
+  update_zmultiset_singleton(2)\<close>)
+        moreover have "SP = cmUnion (cmset_of_cset ((\<lambda>t. cmset_of_list (map (\<lambda>d. ((1, 1), Inr d, t))
+  (f (coll (map (\<lambda>(d, t'). Data t' (projl d)) (chns (1, 1)) @@- lxs') t))))
+  |`| cUn (ts lxs') (snd |`| cset_from_list (chns (1, 1)))))"
+          by (simp add: sets_inv(1) lxs os_inv(1) operator_state.defs, subst (1 2) coll_lshift)
+            (use timely_input_stream_expires[OF input_stream_inv] in \<open>auto simp add: lxs if_splits\<close>)
+        moreover have "timely_input_stream lxs' (mset (ocaps (os' 0) 1))"
+          using timely_input_stream_DropI input_stream_inv by (auto simp add: os_inv(1) os'_def
+              LCons_Drop(2) lxs drop_caps_def operator_state.defs)
+        ultimately show ?thesis unfolding R_def using * subgraph_inv os_inv(4) bufs_inv(2)
+            sets_inv(4) by blast
+      next
+        case LCons_Mint
+        have lxs: \<open>lxs = LCons (Mint t) lxs'\<close> using LCons_Mint(1) by (simp add: os_inv(1) operator_state.defs)
+        moreover have "os_input' = operator_state.extend (os' 0) \<lparr>en1 = Inl, de1 = projl, is_en1 = isl, es = \<lambda>_. lxs'\<rparr>"
+          by (simp add: LCons_Mint(2) os'_def os_inv(1) add_caps_def operator_state.defs fun_eq_iff)
+        moreover have "ty1_check os_input' (curry cbufs 0)" using os_inv(3)
+          by (simp add: ty1_check_def LCons_Mint(2) os_inv(1) operator_state.defs)
+        moreover have "\<forall>n. intsum (os' n) = (\<lambda>p1 p2. raw_summary (Loc n (Trg p1)) (Loc n (Src p2)))"
+          by (simp add: os_inv(1,5) os'_def LCons_Mint(2) operator_state.defs)
+        moreover have "input (os' 0) = (\<lambda>_. [])" by (simp add: os_inv(1,6) os'_def LCons_Mint(2)
+              operator_state.defs)
+        moreover have "initia (os' 0)" by (simp add: os_inv(1,7) os'_def LCons_Mint(2) operator_state.defs)
+        moreover have "chns = outputs_at_target (summ sg) os' >> cbufs >> inputs_at_target os'"
+          by (simp add: subgraph_inv(1) bufs_inv(1) os_inv(1) os'_def LCons_Mint(2)
+              inputs_at_target_def operator_state.defs BULK_BENQ_def fun_eq_iff)
+        moreover have "dataplane_tracker_inv os' cbufs sg"
+          by (rule dataplane_tracker_inv_mints'[OF dataflow_topo_sg graph_summar_sg dataplane_inv,
+                where m=1 and nid=0 and p=1 and t=t])
+              (use input_stream_inv in \<open>auto simp add: lxs timely_input_stream_def os'_def os_inv(1,6)
+  LCons_Mint(2) operator_state.defs add_caps_def fun_eq_iff\<close>)
+        moreover have "SP = cmUnion (cmset_of_cset ((\<lambda>t. cmset_of_list (map (\<lambda>d. ((1, 1), Inr d, t))
+  (f (coll (map (\<lambda>(d, t'). Data t' (projl d)) (chns (1, 1)) @@- lxs') t))))
+  |`| cUn (ts lxs') (snd |`| cset_from_list (chns (1, 1)))))"
+          by (simp add: sets_inv(1) lxs os_inv(1) operator_state.defs, subst (1 2) coll_lshift)
+            (use timely_input_stream_expires[OF input_stream_inv] in \<open>auto simp add: lxs if_splits\<close>)
+        moreover have "timely_input_stream lxs' (mset (ocaps (os' 0) 1))"
+          using timely_input_stream_MintI input_stream_inv by (auto simp add: os_inv(1) os'_def
+              LCons_Mint(2) lxs add_caps_def operator_state.defs)
+        ultimately show ?thesis unfolding R_def using * subgraph_inv os_inv(4) bufs_inv(2)
+            sets_inv(4) by blast
+      qed
+      then show ?thesis using bisim_refl wbisim_refl wb_upto_b_base by blast
+    qed
     moreover have "\<exists>op2'. (step Tau)\<^sup>*\<^sup>* (mset_spec_op (S + SO + SP) D) op2' \<and> ((~) OO \<U> R OO (\<approx>)) (mset_op S D (dataflow_op sg (map_op (case_sum id id) (case_sum id id) (comp_op comp_wire (case_sum (\<lambda>_. []) (map Inr \<circ> cbufs)) (map_op (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (ooo_input_op {|1|} os_input)) (map_op (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (batch_op [1] f id (os_batch'\<lparr>front := front os_batch, initia := True\<rparr>))))))) op2'"
       (is \<open>\<exists>_. _ \<and> ((~) OO \<U> R OO (\<approx>)) ?op1' _\<close>)
       if "initia os_batch"
