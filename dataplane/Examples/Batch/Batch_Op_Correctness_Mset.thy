@@ -147,6 +147,15 @@ lemma dataflow_topology_raw_summary:
   using dataflow_topology_from_tree.dataflow_topology_axioms dataflow_tree_to_graph_to_raw_summary
   by metis
 
+lemma raw_summary_same_location:
+  \<open>(antichain_from_list \<circ>\<circ> raw_summary) loc loc = {}\<^sub>A\<close>
+  by (auto simp add: raw_summary_def)
+
+lemma reachable_locations_raw_summary:
+  \<open>reachable_locations (antichain_from_list \<circ>\<circ> raw_summary) = UNIV\<close>
+    using loc_2_1_cases is_empty_antichain_not_empty_list
+    by (fastforce simp add: reachable_locations_def raw_summary_def)
+
 subsection \<open>Output Batches\<close>
 
 text \<open>Collecting the outputs a batch function produces at a timestamp.\<close>
@@ -326,11 +335,12 @@ proof -
   then show ?thesis using that timely_input_stream_advances_frontier_full[OF assms, of t] by auto
 qed
 
-
+(* TODO: Move. *)
 lemma fun_upd_num1[simp]:
   \<open>f(p :: 1 := x) = (\<lambda>_. x)\<close>
   by (simp add: fun_eq_iff)
 
+(* TODO? Use wbisim_coinduct_upto'' proof method. *)
 lemma correctness_gen:
   fixes lxs :: \<open>('t :: {canonically_ordered_monoid_add, ordered_ab_semigroup_monoid_add_imp_le, order_ccompare, bot}, 'd1) event llist\<close>
     and f :: \<open>'d1 buf \<Rightarrow> 'd2 buf\<close>
@@ -340,7 +350,7 @@ lemma correctness_gen:
     and chns :: \<open>2 \<times> 1 \<Rightarrow> (('d1 + 'd2) \<times> 't) list\<close>
     and sg :: \<open>(2, 1, 't) subgraph\<close>
   assumes
-    \<open>summ sg = antichain_from_list oo raw_summary\<close>
+    \<open>summ sg = antichain_from_list \<circ>\<circ> raw_summary\<close>
     \<open>nxt sg = graph_to_nxt (summ sg)\<close>
     \<open>os_input = operator_state.extend (os 0) \<lparr>en1 = Inl, de1 = projl, is_en1 = isl, es = \<lambda>_. lxs\<rparr>\<close>
     \<open>os_batch = operator_state.extend (os 1) \<lparr>en1 = Inl, de1 = projl, is_en1 = isl, en2 = Inr, de2 = projr, is_en2 = isr\<rparr>\<close>
@@ -372,10 +382,12 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
   note dataplane_inv = SIM1(13)
   note sets_inv = SIM1(14-17)
   note input_stream_inv = SIM1(18)
-  have dataflow_topo_sg: \<open>dataflow_topology (summ sg) (-+-)\<close> using dataflow_topology_raw_summary
-      subgraph_inv(1) by simp
-  have graph_summar_sg: \<open>graph_summar_nt (summ sg) (nxt sg) os\<close> using subgraph_inv(1) os_inv(5)
+  have dataflow_topo: \<open>dataflow_topology (summ sg) (-+-)\<close> unfolding subgraph_inv(1)
+    using dataflow_topology_raw_summary .
+  have graph_summar: \<open>graph_summar_nt (summ sg) (nxt sg) os\<close> using subgraph_inv(1) os_inv(5)
       graph_summar_nt[OF _ _ _ subgraph_inv(2)] dataflow_tree_to_graph_to_raw_summary by metis
+  have reachable_locs: \<open>reachable_locations (summ sg) = UNIV\<close> unfolding subgraph_inv(1)
+    using reachable_locations_raw_summary .
   show ?case (is \<open>wsim ((~) OO \<U> ?R OO (\<approx>)) _ _\<close>)
   proof -
     define R where \<open>R = ?R\<close>
@@ -441,7 +453,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
         moreover have "cbufs' (0, 1) = []"
           by (simp add: cbufs'_def bufs_inv(2) BENQ_def)
         moreover have "dataplane_tracker_inv os' cbufs' sg"
-          by (rule dataplane_tracker_inv_update_outputs[OF dataplane_inv _ _ _ _ graph_summar_sg])
+          by (rule dataplane_tracker_inv_update_outputs[OF dataplane_inv _ _ _ _ graph_summar])
             (use that in \<open>auto simp add: os_inv(1) operator_state.defs os'_def os_input'_def
   fun_eq_iff cbufs'_def BENQ_def subgraph_inv(1) raw_summary_def antichain_from_list_singleton\<close>)
         moreover have "SO = cmset_of_list (map (Pair (1, 1)) (outpu (os' 1) 1))"
@@ -488,7 +500,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
               operator_state.defs cbufs'_def BULK_BENQ_def inputs_at_target_def BTL_def BHD_def)
         moreover have "cbufs' (0, 1) = []" by (simp add: cbufs'_def BTL_def bufs_inv(2))
         moreover have "dataplane_tracker_inv os' cbufs' sg"
-          by (rule dataplane_tracker_inv_consumes'[OF dataflow_topo_sg graph_summar_sg dataplane_inv _ cbufs'_def, of _ t d \<open>tl (cbufs (1, 1))\<close>])
+          by (rule dataplane_tracker_inv_consumes'[OF dataflow_topo graph_summar dataplane_inv _ cbufs'_def, of _ t d \<open>tl (cbufs (1, 1))\<close>])
             (use that in \<open>auto simp add: BHD_def os'_def fun_eq_iff os_batch'_def os_inv(2) operator_state.defs\<close>)
         moreover have "SO = cmset_of_list (map (Pair (1, 1)) (outpu (os' 1) 1))"
           by (simp add: sets_inv(2) os'_def os_batch'_def os_inv(2) operator_state.defs)
@@ -545,7 +557,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
           by (auto simp add: subgraph_inv(1) bufs_inv(1) os_inv(1) os'_def LNil(3)
               inputs_at_target_def operator_state.defs)
         moreover have "dataplane_tracker_inv os' cbufs sg"
-          by (rule dataplane_tracker_inv_drop_caps_all[OF dataflow_topo_sg graph_summar_sg subgraph_inv(2) dataplane_inv, of _ 0 1])
+          by (rule dataplane_tracker_inv_drop_caps_all[OF dataflow_topo graph_summar subgraph_inv(2) dataplane_inv, of _ 0 1])
             (auto simp add: os_inv(1) os'_def LNil(3) operator_state.defs drop_caps_def)
         moreover have "timely_input_stream LNil (mset (ocaps (os' 0) 1))"
           by (simp add: os_inv(1) os'_def LNil(3) operator_state.defs drop_caps_def)
@@ -568,7 +580,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
           by (simp add: subgraph_inv(1) bufs_inv(1) chns'_def os_inv(1) os'_def LCons_Data(2)
               inputs_at_target_def operator_state.defs BULK_BENQ_def BENQ_def fun_eq_iff)
         moreover have "dataplane_tracker_inv os' cbufs sg"
-          by (rule dataplane_tracker_inv_produces_drops'[OF dataflow_topo_sg graph_summar_sg subgraph_inv(2) dataplane_inv _ refl refl refl refl refl,
+          by (rule dataplane_tracker_inv_produces_drops'[OF dataflow_topo graph_summar subgraph_inv(2) dataplane_inv _ refl refl refl refl refl,
                 where nid=0 and oputs=\<open>\<lambda>_. [(Inl d, t)]\<close> and drops=\<open>\<lambda>_. []\<close> and produs=\<open>[(1, t, 1)]\<close>])
               (use input_stream_inv in \<open>auto simp add: lxs timely_input_stream_def os'_def os_inv(1)
   LCons_Data(2) operator_state.defs produces_def filter_True enum_num1_def fun_eq_iff
@@ -598,7 +610,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
           by (simp add: subgraph_inv(1) bufs_inv(1) os_inv(1) os'_def LCons_Drop(2)
               inputs_at_target_def operator_state.defs BULK_BENQ_def fun_eq_iff)
         moreover have "dataplane_tracker_inv os' cbufs sg"
-          by (rule dataplane_tracker_inv_produces_drops'[OF dataflow_topo_sg graph_summar_sg subgraph_inv(2) dataplane_inv _ refl refl refl refl refl,
+          by (rule dataplane_tracker_inv_produces_drops'[OF dataflow_topo graph_summar subgraph_inv(2) dataplane_inv _ refl refl refl refl refl,
                 where nid=0 and oputs=\<open>\<lambda>_. []\<close> and drops=\<open>\<lambda>_. [t]\<close> and produs=\<open>[]\<close>])
               (use input_stream_inv in \<open>auto simp add: lxs timely_input_stream_def os'_def os_inv(1,6)
   LCons_Drop(2) operator_state.defs drop_caps_def filter_True enum_num1_def fun_eq_iff
@@ -629,7 +641,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
           by (simp add: subgraph_inv(1) bufs_inv(1) os_inv(1) os'_def LCons_Mint(2)
               inputs_at_target_def operator_state.defs BULK_BENQ_def fun_eq_iff)
         moreover have "dataplane_tracker_inv os' cbufs sg"
-          by (rule dataplane_tracker_inv_mints'[OF dataflow_topo_sg graph_summar_sg dataplane_inv,
+          by (rule dataplane_tracker_inv_mints'[OF dataflow_topo graph_summar dataplane_inv,
                 where m=1 and nid=0 and t=t])
               (use input_stream_inv in \<open>auto simp add: lxs timely_input_stream_def os'_def os_inv(1,6)
   LCons_Mint(2) operator_state.defs add_caps_def fun_eq_iff\<close>)
@@ -717,15 +729,15 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
   (extract_progress 0 (nxt sg) (snd (obtain_progress (os 0)))) (pt_tr sg)) (Loc 0 (Src 1)))) t'\<close>
                   by (simp add: c_pts_change_multiplicities subgraph_inv(1) zmset_filter_extract_progress_Src_consumes_diff)
                 moreover have \<open>0 \<in>\<^sub>A graph.path_weight (summ sg) (Loc 0 (Src 1)) (Loc 1 (Trg 1))\<close>
-                proof (rule path_weight_direct_0path[OF dataflow_topology.axioms(1)[OF dataflow_topo_sg]])
+                proof (rule path_weight_direct_0path[OF dataflow_topology.axioms(1)[OF dataflow_topo]])
                   have \<open>nxt sg (0, 1) = Some (1, 1)\<close> by (auto simp add: subgraph_inv graph_to_nxt_def
                         raw_summary_def antichain_from_list_singleton is_empty_antichain_iff
                         split: if_splits intro: find_Some_singleton)
-                  then show \<open>0 \<in>\<^sub>A summ sg (Loc 0 (Src 1)) (Loc 1 (Trg 1))\<close> using graph_summar_sg
+                  then show \<open>0 \<in>\<^sub>A summ sg (Loc 0 (Src 1)) (Loc 1 (Trg 1))\<close> using graph_summar
                     unfolding graph_summar_nt_def by fast
                 qed
                 ultimately show ?thesis using dataflow_topology_from_tree.results_in_zero
-                    frontier_less_equal_ifrontier_from_Src[OF dataflow_topo_sg] dataplane_inv
+                    frontier_less_equal_ifrontier_from_Src[OF dataflow_topo] dataplane_inv
                   unfolding dataplane_tracker_inv_def by metis
               qed
               ultimately show \<open>frontier_less_equal (front (os 1) 1) t'\<close>
@@ -858,7 +870,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
                 batch_op_drops_def) (fastforce simp add: raw_summary_def)
         qed
         moreover have "dataplane_tracker_inv os' cbufs sg"
-          by (rule dataplane_tracker_inv_produces_drops'[OF dataflow_topo_sg graph_summar_sg subgraph_inv(2) dataplane_inv _ refl refl refl refl refl,
+          by (rule dataplane_tracker_inv_produces_drops'[OF dataflow_topo graph_summar subgraph_inv(2) dataplane_inv _ refl refl refl refl refl,
                 where nid=1 and oputs=\<open>\<lambda>_ :: 1. map (\<lambda>(d, cap). (Inr d, time cap)) outs\<close>
                   and drops=\<open>\<lambda>_. map time drops\<close> and produs=\<open>map (\<lambda>(_, cap). (1, time cap, 1)) outs\<close>])
               (auto simp add: fun_eq_iff os'_def os_batch' os_batch''_def drop_caps_def produces_def
@@ -908,7 +920,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
           using that by (simp add: subgraph_inv(1) bufs_inv(1) BULK_BENQ_def os'_def os_inv(2)
               obtain_progress_def inputs_at_target_def operator_state.defs fun_eq_iff)
         moreover have "dataplane_tracker_inv os' cbufs ?sg'"
-          by (rule dataplane_tracker_inv_progress'[OF dataflow_topo_sg graph_summar_sg dataplane_inv, where nid=1])
+          by (rule dataplane_tracker_inv_progress'[OF dataflow_topo graph_summar dataplane_inv, where nid=1])
             (use that in \<open>fastforce simp add: os'_def os_inv(2) obtain_progress_def operator_state.defs\<close>)+
         moreover have "SO = cmset_of_list (map (Pair (1, 1)) (outpu (os' 1) 1))" using that
           by (simp add: sets_inv(2) os'_def os_inv(2) obtain_progress_def operator_state.defs)
@@ -950,7 +962,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
           using that by (simp add: subgraph_inv(1) bufs_inv(1) BULK_BENQ_def os'_def os_inv(1)
               obtain_progress_def inputs_at_target_def operator_state.defs fun_eq_iff)
         moreover have "dataplane_tracker_inv os' cbufs ?sg'"
-          by (rule dataplane_tracker_inv_progress'[OF dataflow_topo_sg graph_summar_sg dataplane_inv, where nid=0])
+          by (rule dataplane_tracker_inv_progress'[OF dataflow_topo graph_summar dataplane_inv, where nid=0])
             (use that in \<open>fastforce simp add: os'_def os_inv(1) obtain_progress_def operator_state.defs\<close>)+
         moreover have "SO = cmset_of_list (map (Pair (1, 1)) (outpu (os' 1) 1))"
           by (simp add: sets_inv(2) os'_def)
@@ -965,13 +977,9 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
     moreover have "\<exists>op2'. (step Tau)\<^sup>*\<^sup>* (mset_spec_op (S + SO + SP) D) op2' \<and> ((~) OO \<U> R OO (\<approx>)) (mset_op S D (dataflow_op (case propagate_all (summ sg) (pt_tr sg) of Some conf' \<Rightarrow> sg\<lparr>pt_tr := conf'\<rparr>) (map_op (case_sum id id) (case_sum id id) (comp_op comp_wire (case_sum (\<lambda>_. []) (map Inr \<circ> cbufs)) (map_op (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (case_option (Inl 0) (\<lambda>_. Inr (0, 1))) (ooo_input_op {|1|} os_input)) (map_op (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (case_option (Inl 1) (\<lambda>_. Inr (1, 1))) (batch_op [1] f id (os_batch\<lparr>front := frontier \<circ> (\<lambda>p. c_imp (pt_tr (case propagate_all (summ sg) (pt_tr sg) of Some conf' \<Rightarrow> sg\<lparr>pt_tr := conf'\<rparr>)) (Loc 1 (Trg 1))), initia := True\<rparr>))))))) op2'"
       (is \<open>\<exists>_. _ \<and> ((~) OO \<U> R OO (\<approx>)) ?op1' _\<close>)
     proof -
-      have reachable_locs: \<open>reachable_locations (summ sg) = UNIV\<close> using loc_2_1_cases
-        by (auto simp add: reachable_locations_def subgraph_inv(1) raw_summary_def)
-      have \<open>\<forall>loc. summ sg loc loc = {}\<^sub>A\<close> by (simp add: subgraph_inv(1) raw_summary_def
-            antichain_from_list_singleton)
-      then obtain c where c: \<open>propagate_all (summ sg) (pt_tr sg) = Some c\<close>
-        using propagate_all_terminates[OF dataflow_topo_sg] dataplane_inv
-        unfolding dataplane_tracker_inv_def propagation_inv_def by blast
+      obtain c where c: \<open>propagate_all (summ sg) (pt_tr sg) = Some c\<close>
+        using raw_summary_same_location propagate_all_terminates[OF dataflow_topo] dataplane_inv
+        unfolding subgraph_inv(1) dataplane_tracker_inv_def propagation_inv_def by blast
       define sg' where \<open>sg' = sg\<lparr>pt_tr := c\<rparr>\<close>
       define os_batch' where \<open>os_batch' = os_batch\<lparr>front := \<lambda>_. frontier (c_imp (pt_tr sg') (Loc 1 (Trg 1))), initia := True\<rparr>\<close>
       define os' where \<open>os' = os(1 := operator_state.truncate os_batch')\<close>
@@ -1000,7 +1008,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
         moreover have "dataplane_tracker_inv os' cbufs sg'"
           by (subst dataplane_tracker_inv_clean[where os'=\<open>os(1 := (os 1)\<lparr>front := \<lambda>_. frontier (c_imp (pt_tr sg') (Loc 1 (Trg 1)))\<rparr>)\<close>],
               simp add: os'_def os_batch'_def os_inv(2) operator_state.defs)
-            (rule dataplane_tracker_inv_front_update'[OF dataflow_topo_sg graph_summar_sg dataplane_inv reachable_locs c sg'_def, of _ 1],
+            (rule dataplane_tracker_inv_front_update'[OF dataflow_topo graph_summar dataplane_inv reachable_locs c sg'_def, of _ 1],
               use c in \<open>simp add: sg'_def os'_def os_batch'_def os_inv(2) operator_state.defs comp_def\<close>)
         moreover have "SO = cmset_of_list (map (Pair (1, 1)) (outpu (os' 1) 1))"
           by (simp add: sets_inv(2) os'_def os_batch'_def os_inv(2) operator_state.defs)
@@ -1010,7 +1018,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
             using order.trans dataplane_inv unfolding dataplane_tracker_inv_def front_inv_def
               imp_front_inv_def by blast
           also have \<open>\<dots> = frontier (c_imp c (Loc 1 (Trg 1)))\<close>
-            using propagate_all_frontier_c_imp_correctness[OF c dataflow_topo_sg reachable_locs]
+            using propagate_all_frontier_c_imp_correctness[OF c dataflow_topo reachable_locs]
               dataplane_inv unfolding dataplane_tracker_inv_def propagation_inv_def by metis
           also have \<open>\<dots> = front (os' 1) 1\<close> using c
             by (simp add: sg'_def os'_def os_batch'_def operator_state.defs)
@@ -1068,7 +1076,7 @@ proof (coinduction arbitrary: os sg os_input os_batch chns cbufs lxs SP SO S D r
         moreover have "input_ocaps_inv (os' 1)" using os_inv(8) by (simp add: os_inv(2)
               input_ocaps_inv_def os'_def os_batch'_def operator_state.defs)
         moreover have "dataplane_tracker_inv os' cbufs sg"
-          by (rule dataplane_tracker_inv_update_outputs_outside[OF dataplane_inv _ _ graph_summar_sg, of _ _ _ xs])
+          by (rule dataplane_tracker_inv_update_outputs_outside[OF dataplane_inv _ _ graph_summar, of _ _ _ xs])
             (auto simp add: os'_def os_batch'_def os_inv(2) operator_state.defs fun_eq_iff
               subgraph_inv(1) raw_summary_def)
         moreover have "SP = cmUnion (cmset_of_cset ((\<lambda>t. cmset_of_list
@@ -1103,24 +1111,24 @@ next
   note dataplane_inv = SIM2(13)
   note sets_inv = SIM2(14-17)
   note input_stream_inv = SIM2(18)
-  have dataflow_topo_sg: \<open>dataflow_topology (summ sg) (-+-)\<close> using dataflow_topology_raw_summary
-      subgraph_inv(1) by simp
-  have graph_summar_sg: \<open>graph_summar_nt (summ sg) (nxt sg) os\<close> using subgraph_inv(1) os_inv(5)
+  have dataflow_topo: \<open>dataflow_topology (summ sg) (-+-)\<close> unfolding subgraph_inv(1)
+    using dataflow_topology_raw_summary .
+  have graph_summar: \<open>graph_summar_nt (summ sg) (nxt sg) os\<close> using subgraph_inv(1) os_inv(5)
       graph_summar_nt[OF _ _ _ subgraph_inv(2)] dataflow_tree_to_graph_to_raw_summary by metis
+  have reachable_locs: \<open>reachable_locations (summ sg) = UNIV\<close> unfolding subgraph_inv(1)
+    using reachable_locations_raw_summary .
   then show ?case (is \<open>wsim ((~) OO \<U> ?R OO (\<approx>)) _ _\<close>)
   proof -
     define R where \<open>R = ?R\<close>
     show ?thesis
     proof -
       have "\<exists>op2'. wstep (Out (nid, 1) (d, t)) (mset_op S D (dataflow_op sg (dataflow_tree_to_operator cbufs (Comp [(0, 1) \<mapsto> (0, 1)] (input_dt os_input) (batch_dt os_batch f))))) op2' \<and> ((~) OO \<U> R OO (\<approx>)) (mset_spec_op (S + SO + SP) (cminsert ((nid, 1), d, t) D)) op2'"
-        (is \<open>\<exists>_. wstep _ ?op1 _ \<and> ((~) OO \<U> R OO (\<approx>)) ?op1' _\<close>)
+        (is \<open>\<exists>_. wstep _ ?op1 _ \<and> ((~) OO \<U> R OO (\<approx>)) ?op2' _\<close>)
         if nid_d_t: "((nid, 1), d, t) \<in> cmset (S + SO + SP - D)"
         for nid :: "2"
           and d :: "'d1 + 'd2"
           and t :: 't
       proof -
-        have reachable_locs: \<open>reachable_locations (summ sg) = UNIV\<close> using loc_2_1_cases
-          by (auto simp add: reachable_locations_def subgraph_inv(1) raw_summary_def)
         obtain n where n: \<open>enat n \<le> llength lxs\<close>
           \<open>\<not>frontier_less_equal (frontier (zmset_of (mset (ocaps (os 0) 1)
   + mset (map event.time (filter is_Mint (ltaken n lxs)))
@@ -1143,9 +1151,7 @@ next
         obtain os_batch2 st_batch where os_batch2_st_batch:\<open>(os_batch2, st_batch) = obtain_progress os_batch1\<close>
           using prod.exhaust by metis
         define sg2 where \<open>sg2 = sg1\<lparr>pt_tr := change_multiplicities (summ sg) (extract_progress 0 (nxt sg) st_batch) (pt_tr sg1)\<rparr>\<close>
-        (*have \<open>\<forall>loc. summ sg loc loc = {}\<^sub>A\<close> by (simp add: subgraph_inv(1) raw_summary_def
-              antichain_from_list_singleton)
-        then*) obtain c where c: \<open>propagate_all (summ sg) (pt_tr sg2) = Some c\<close> sorry
+        obtain c where c: \<open>propagate_all (summ sg) (pt_tr sg2) = Some c\<close> sorry
         define sg3 where \<open>sg3 = sg2\<lparr>pt_tr := c\<rparr>\<close>
         define F where \<open>F = frontier (c_imp (pt_tr sg2) (Loc 1 (Trg 1)))\<close>
         define os_batch3 where \<open>os_batch3 = os_batch2\<lparr>front := \<lambda>_. F, initia := True\<rparr>\<close>
@@ -1158,8 +1164,11 @@ next
   (os_batch3\<lparr>input := \<lambda>_. filter (\<lambda>(_, t). t \<notin> set (caps 1)) (input os_batch3 1)\<rparr>)
   (map (\<lambda>(d, cap). (Inr d, cap)) outs)) drops\<close>
         have os_batch4_in_logic: \<open>os_batch4 |\<in>| batch_op_logic [1] f id os_batch3 caps\<close> sorry
+        define os_batch5 where \<open>os_batch5 = os_batch4\<lparr>outpu := \<lambda>_. []\<rparr>\<close>
+        define S' where \<open>S' = S + cmset_of_list (map (Pair (1, 1)) (outpu os_batch5 1))\<close>
+        define D' where \<open>D' = cminsert ((nid, 1), d, t) D\<close>
             \<comment> \<open>The input operator processes events in the input stream until there are no more
-events with timestamp \<open>t\<close>.\<close>
+events with timestamp \<^term>\<open>t\<close>.\<close>
         have \<open>(step Tau)\<^sup>*\<^sup>* ?op1 (mset_op S D (dataflow_op sg
   (dataflow_tree_to_operator cbufs (Comp [(0, 1) \<mapsto> (0, 1)] (input_dt os_input1) (batch_dt os_batch f)))))\<close>
           sorry
@@ -1187,11 +1196,25 @@ up-to-date frontier.\<close>
   (dataflow_tree_to_operator cbufs2 (Comp [(0, 1) \<mapsto> (0, 1)] (input_dt os_input3) (batch_dt os_batch3 f)))))\<close>
           sorry
             \<comment> \<open>The batch operator applies its logic to compute, in particular, the batches for
-timestamp \<open>t\<close>.\<close>
+timestamp \<^term>\<open>t\<close>.\<close>
         moreover have \<open>step Tau \<dots> (mset_op S D (dataflow_op sg3
   (dataflow_tree_to_operator cbufs2 (Comp [(0, 1) \<mapsto> (0, 1)] (input_dt os_input3) (batch_dt os_batch4 f)))))\<close>
           sorry
-        show ?thesis sorry
+            \<comment> \<open>The content of the output buffer of the batch operator is moved to the countable
+multiset.\<close>
+        moreover have \<open>(step Tau)\<^sup>*\<^sup>* \<dots> (mset_op S' D (dataflow_op sg3
+  (dataflow_tree_to_operator cbufs2 (Comp [(0, 1) \<mapsto> (0, 1)] (input_dt os_input3) (batch_dt os_batch5 f)))))\<close>
+          sorry
+            \<comment> \<open>The \<open>mset_op\<close> wrapper makes the visible output.\<close>
+        moreover have \<open>step (Out (nid, 1) (d, t)) \<dots> (mset_op S' D' (dataflow_op sg3
+  (dataflow_tree_to_operator cbufs2 (Comp [(0, 1) \<mapsto> (0, 1)] (input_dt os_input3) (batch_dt os_batch5 f)))))\<close>
+          sorry
+        ultimately have \<open>wstep (Out (nid, 1) (d, t)) ?op1 \<dots>\<close>
+          by - (rule wstep_trans(1)[rotated], assumption, simp)
+            \<comment> \<open>The resulting operator is in the relation \<^term>\<open>R\<close> with \<^term>\<open>?op2'\<close>.\<close>
+        moreover have \<open>R \<dots> ?op2'\<close>
+          sorry
+        ultimately show ?thesis using bisim_refl wbisim_refl wb_upto_b_sym[OF wb_upto_b_base] by blast
       qed
       then show ?thesis unfolding R_def[symmetric] wsim_def by (clarsimp elim!: step_mset_spec_op_elim)
     qed
@@ -1221,13 +1244,9 @@ proof (rule correctness_gen)
   show \<open>\<forall>n. intsum (init_op_states n) = (\<lambda>p1 p2. raw_summary (Loc n (Trg p1)) (Loc n (Src p2)))\<close>
     using loc_2_1_cases by (auto simp add: default_internal_summary_def raw_summary_def)
 next
-  have \<open>\<forall>loc. (antichain_from_list \<circ>\<circ> raw_summary) loc loc = {}\<^sub>A\<close> by (auto simp add: raw_summary_def)
-  moreover have \<open>reachable_locations (antichain_from_list \<circ>\<circ> raw_summary) = UNIV\<close>
-    using loc_2_1_cases is_empty_antichain_not_empty_list
-    by (fastforce simp add: reachable_locations_def raw_summary_def)
-  ultimately show \<open>dataplane_tracker_inv (init_op_states :: 2 \<Rightarrow> (1, 'd1 + 'd2, 't) operator_state) (\<lambda>_. []) init_sg\<close>
+   show \<open>dataplane_tracker_inv (init_op_states :: 2 \<Rightarrow> (1, 'd1 + 'd2, 't) operator_state) (\<lambda>_. []) init_sg\<close>
     unfolding init_subgraph_def using dataplane_tracker_inv_init_op_state[OF dataflow_topology_raw_summary]
-    by fast
+      raw_summary_same_location reachable_locations_raw_summary by fast
 next
   show \<open>\<forall>t \<in> snd ` snd ` cmset ?M. \<exists>xs. cmimage (projr \<circ> fst \<circ> snd) (cmfilter (\<lambda>(_, _, t'). t' = t) ?M) = cmset_of_list (f xs)\<close>
   proof
@@ -1252,9 +1271,7 @@ next
   qed
 qed (auto simp add: init_subgraph_def ty1_check_def ty2_check_def input_ocaps_inv_def inputs_at_target_def operator_state.defs assms)
 
-lemma tscomp_op_wire_eq_num1:
-  \<open>(\<lambda>(nid :: 2, _ :: 1). if nid = 0 then Some (0 :: 2, 1 :: 1) else None) = [(0, 1) \<mapsto> (0, 1)]\<close>
-  by force
+lemmas tscomp_op_wire_eq_num1 = tscomp_op_wire_eq[where p=\<open>_ :: 1\<close>, simplified]
 
 lemma dataflow_tree_to_graph_to_raw_summary_tscomp2[simp]:
   \<open>dataflow_tree_to_graph (Comp (\<lambda>(nid, _). if nid = 0 then Some (0, 1) else None)
